@@ -1,0 +1,163 @@
+import { describe, expect, it } from 'vitest';
+import { MockOcrEngine, type OcrResult } from '@quality10/shared/node';
+import type { JobRecord, MessageInsert } from '../src/db.js';
+import { processOcrJob } from '../src/ocr-jobs.js';
+import { MemoryDb } from './helpers/memory-db.js';
+import { silentLogger } from './helpers/logger.js';
+
+function engineWith(result: OcrResult): MockOcrEngine {
+  return new MockOcrEngine(() => result);
+}
+
+async function seedVehicleWithPhoto(): Promise<{
+  db: MemoryDb;
+  messageId: string;
+  vehicleId: string;
+}> {
+  const db = new MemoryDb();
+  const message: MessageInsert = {
+    messageKey: 'photo-key',
+    messageId: null,
+    chatJid: 'group@g.us',
+    senderId: null,
+    senderName: 'João',
+    messageTs: new Date('2026-10-16T13:02:00-03:00'),
+    kind: 'image',
+    body: null,
+    mediaPath: 'photo-key.jpg',
+    quotedMessageKey: null,
+    extractedDeliveryTime: null,
+    source: 'live',
+  };
+  const { id: messageId } = await db.insertMessage(message);
+  const vehicleId = await db.insertVehicle({
+    plate: null,
+    plateRaw: null,
+    plateStatus: 'unknown',
+    photoMessageId: messageId,
+    photoPath: 'photo-key.jpg',
+    employeeId: null,
+    employeeName: 'João',
+    receivedAt: new Date('2026-10-16T13:02:00-03:00'),
+    predictedDeliveryAt: null,
+    source: 'live',
+    historical: false,
+    originalMessageKey: 'photo-key',
+    ocrConfidence: null,
+    whatsappSendStatus: 'pending',
+    needsReview: true,
+  });
+  db.storage.set('vehicle-photos/photo-key.jpg', Buffer.from('fake-image'));
+  return { db, messageId, vehicleId };
+}
+
+function buildJob(db: MemoryDb, messageId: string, mediaPath: string): JobRecord {
+  return db.addJob({
+    id: 'job-1',
+    type: 'ocr',
+    status: 'processing',
+    payload: { messageId, mediaPath },
+    attempts: 1,
+  });
+}
+
+describe('jobs de OCR', () => {
+  it('marca needs_review e grava ocr_confidence quando a confiança é baixa', async () => {
+    const { db, messageId, vehicleId } = await seedVehicleWithPhoto();
+    const job = buildJob(db, messageId, 'photo-key.jpg');
+
+    await processOcrJob(
+      db,
+      job,
+      engineWith({
+        plate: 'ABC1234',
+        confidence: 0.4,
+        format: 'antiga',
+        rawText: 'ABC1234',
+        candidates: [],
+        engine: 'mock',
+      }),
+      silentLogger,
+    );
+
+    const vehicle = db.vehicles.get(vehicleId);
+    expect(vehicle?.needsReview).toBe(true);
+    expect(vehicle?.ocrConfidence).toBe(0.4);
+    expect(vehicle?.plate).toBeNull();
+    expect(db.jobs.get('job-1')?.status).toBe('done');
+  });
+
+  it('grava placa com plate_status ocr quando a confiança atende o limite', async () => {
+    const { db, messageId, vehicleId } = await seedVehicleWithPhoto();
+    const job = buildJob(db, messageId, 'photo-key.jpg');
+
+    await processOcrJob(
+      db,
+      job,
+      engineWith({
+        plate: 'ABC1D23',
+        confidence: 0.9,
+        format: 'mercosul',
+        rawText: 'ABC1D23',
+        candidates: [],
+        engine: 'mock',
+      }),
+      silentLogger,
+    );
+
+    const vehicle = db.vehicles.get(vehicleId);
+    expect(vehicle?.plate).toBe('ABC1D23');
+    expect(vehicle?.plateStatus).toBe('ocr');
+    expect(vehicle?.ocrConfidence).toBe(0.9);
+    expect(db.jobs.get('job-1')?.status).toBe('done');
+  });
+
+  it('não inventa placa quando o motor retorna null', async () => {
+    const { db, messageId, vehicleId } = await seedVehicleWithPhoto();
+    const job = buildJob(db, messageId, 'photo-key.jpg');
+
+    await processOcrJob(
+      db,
+      job,
+      engineWith({
+        plate: null,
+        confidence: 0,
+        format: null,
+        rawText: '',
+        candidates: [],
+        engine: 'mock',
+      }),
+      silentLogger,
+    );
+
+    const vehicle = db.vehicles.get(vehicleId);
+    expect(vehicle?.plate).toBeNull();
+    expect(vehicle?.needsReview).toBe(true);
+    const done = db.jobs.get('job-1');
+    expect(done?.status).toBe('done');
+    expect(done?.result).toMatchObject({ accepted: false, plate: null });
+  });
+
+  it('marca o job como failed quando a imagem não existe no storage', async () => {
+    const { db, messageId } = await seedVehicleWithPhoto();
+    const job = buildJob(db, messageId, 'missing.jpg');
+
+    await processOcrJob(
+      db,
+      job,
+      engineWith({
+        plate: null,
+        confidence: 0,
+        format: null,
+        rawText: '',
+        candidates: [],
+        engine: 'mock',
+      }),
+      silentLogger,
+    );
+
+    const failed = db.jobs.get('job-1');
+    expect(failed?.status).toBe('failed');
+    expect(failed?.error).toContain('storage_object_not_found');
+  });
+});

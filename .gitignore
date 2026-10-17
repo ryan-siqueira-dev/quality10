@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.next/
+coverage/
+*.log
+.env
+.env.local
+.env.*.local
+.DS_Store
+supabase/.branches/
+supabase/.temp/
+apps/whatsapp-worker/.wa-auth/
+apps/whatsapp-worker/storage/
+*.tsbuildinfo
