@@ -188,8 +188,6 @@ export function eventLabel(type: string, payload: Record<string, unknown>): stri
       return 'Status alterado';
     case 'plate_corrected':
       return `Placa corrigida: ${String(payload.from ?? '—')} → ${String(payload.to ?? '—')}`;
-    case 'historical_completed':
-      return 'Veículo histórico concluído';
     case 'send_retry_requested':
       return 'Reenvio de WhatsApp solicitado';
     default:

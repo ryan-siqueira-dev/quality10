@@ -62,7 +62,7 @@ export function QueueActions({ vehicleId, status }: QueueActionsProps) {
 
   if (status === 'ready') {
     return (
-      <Badge variant="secondary">
+      <Badge variant="success">
         <CheckCircle2Icon />
         Pronto
       </Badge>
@@ -71,15 +71,6 @@ export function QueueActions({ vehicleId, status }: QueueActionsProps) {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button
-        size="sm"
-        onClick={markReady}
-        disabled={busy !== null}
-        aria-label="Marcar como pronto"
-      >
-        <CheckCircle2Icon />
-        {busy === 'ready' ? 'Marcando…' : 'Marcar como pronto'}
-      </Button>
       {canTransition(status, 'washing') ? (
         <Button
           size="sm"
@@ -92,6 +83,10 @@ export function QueueActions({ vehicleId, status }: QueueActionsProps) {
           {busy === 'washing' ? 'Iniciando…' : 'Iniciar lavagem'}
         </Button>
       ) : null}
+      <Button size="sm" onClick={markReady} disabled={busy !== null} aria-label="Marcar como pronto">
+        <CheckCircle2Icon />
+        {busy === 'ready' ? 'Marcando…' : 'Marcar como pronto'}
+      </Button>
     </div>
   );
 }

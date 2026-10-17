@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { normalizeSenderName } from './normalize.js';
 
-export function importMessageKey(input: {
+export function stableMessageKey(input: {
   senderName: string | null;
   senderId: string | null;
   ts: Date;

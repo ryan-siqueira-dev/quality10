@@ -24,8 +24,7 @@ function vehicle(partial: Partial<ReportVehicle> & { id: string }): ReportVehicl
     predictedDeliveryAt: null,
     completedAt: null,
     washingStartedAt: null,
-    historical: false,
-    ...partial,
+      ...partial,
   };
 }
 

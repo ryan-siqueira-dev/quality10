@@ -21,8 +21,7 @@ function vehicle(partial: Partial<ReportVehicle> & { id: string }): ReportVehicl
     predictedDeliveryAt: null,
     completedAt: null,
     washingStartedAt: null,
-    historical: false,
-    ...partial,
+      ...partial,
   };
 }
 
@@ -219,31 +218,18 @@ describe('reports-guard — amostra insuficiente', () => {
     expect(buildWeeklyReport(enough, ANCHOR_WEEK, settings).sampleWarnings).toEqual([]);
   });
 
-  it('conta conclusões sem horário na amostra, mas não nas médias', () => {
+  it('conta conclusões na amostra mesmo sem horários de previsão/início', () => {
     const day = new Date('2026-10-05T12:00:00-03:00');
-    const noTimestamp = Array.from({ length: MIN_SAMPLE }, (_, i) =>
-      vehicle({ id: String(i), status: 'ready', receivedAt: new Date('2026-10-05T09:00:00-03:00') }),
+    const completed = Array.from({ length: MIN_SAMPLE }, (_, i) =>
+      vehicle({ id: String(i), status: 'ready', completedAt: new Date('2026-10-05T11:00:00-03:00') }),
     );
-    const daily = buildDailyReport(noTimestamp, day, settings);
-    expect(daily.completedNoTimestamp).toBe(MIN_SAMPLE);
-    expect(daily.completed).toBe(0);
+    const daily = buildDailyReport(completed, day, settings);
+    expect(daily.completed).toBe(MIN_SAMPLE);
     expect(daily.sampleWarnings).toEqual([]);
     expect(daily.onTime).toBeNull();
     expect(daily.avgWashMinutes).toBeNull();
-    // amostra completa (5) em dia útil → média por hora calculada
     expect(daily.avgPerHour).toBe(0.6);
 
-    const four = noTimestamp.slice(0, MIN_SAMPLE - 1);
-    expect(buildDailyReport(four, day, settings).sampleWarnings).toHaveLength(1);
-
-    // no período, a amostra também soma sem horário de conclusão
-    const periodMix = [
-      ...Array.from({ length: MIN_SAMPLE - 1 }, (_, i) =>
-        vehicle({ id: `c${i}`, completedAt: new Date('2026-10-05T12:00:00-03:00') }),
-      ),
-      vehicle({ id: 'n1', receivedAt: new Date('2026-10-05T09:00:00-03:00') }),
-    ];
-    expect(buildWeeklyReport(periodMix, ANCHOR_WEEK, settings).sampleWarnings).toEqual([]);
-    expect(buildWeeklyReport(periodMix.slice(0, MIN_SAMPLE - 1), ANCHOR_WEEK, settings).sampleWarnings).toHaveLength(1);
+    expect(buildDailyReport(completed.slice(0, MIN_SAMPLE - 1), day, settings).sampleWarnings).toHaveLength(1);
   });
 });

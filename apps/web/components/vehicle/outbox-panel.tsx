@@ -26,10 +26,13 @@ interface OutboxPanelProps {
   timezone: string;
 }
 
-function variantFor(status: OutboxStatus): 'default' | 'secondary' | 'destructive' | 'outline' {
-  if (status === 'sent') return 'default';
+function variantFor(
+  status: OutboxStatus,
+): 'success' | 'destructive' | 'attention' | 'neutral' {
+  if (status === 'sent') return 'success';
   if (status === 'failed') return 'destructive';
-  return 'secondary';
+  if (status === 'sending') return 'attention';
+  return 'neutral';
 }
 
 export function OutboxPanel({ items, timezone }: OutboxPanelProps) {
@@ -55,36 +58,43 @@ export function OutboxPanel({ items, timezone }: OutboxPanelProps) {
   }
 
   if (items.length === 0) {
-    return <p className="text-sm text-muted-foreground">Nenhum envio de WhatsApp registrado.</p>;
+    return <p className="text-xs text-fg-muted">Nenhum envio de WhatsApp registrado.</p>;
   }
 
   return (
     <ul className="flex flex-col gap-2">
       {items.map((item) => (
-        <li key={item.id} className="rounded-md border p-3">
-          <div className="flex flex-wrap items-center gap-2">
+        <li
+          key={item.id}
+          className="flex flex-col gap-2 rounded-md border border-border bg-card p-2.5 shadow-[var(--shadow-resting)]"
+        >
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <Badge variant={variantFor(item.status)}>{outboxStatusLabel(item.status)}</Badge>
-            <span className="text-xs text-muted-foreground">
+            <span className="text-xs text-fg-muted">
               Tentativas: {item.attempts}/{item.maxAttempts}
             </span>
-            <span className="text-xs text-muted-foreground">
-              Solicitado: {formatDateTime(new Date(item.requestedAt), timezone)}
-            </span>
+          </div>
+          <div className="flex flex-col text-xs text-fg-subtle">
+            <span>Solicitado: {formatDateTime(new Date(item.requestedAt), timezone)}</span>
             {item.sentAt ? (
-              <span className="text-xs text-muted-foreground">
-                Enviado: {formatDateTime(new Date(item.sentAt), timezone)}
-              </span>
+              <span>Enviado: {formatDateTime(new Date(item.sentAt), timezone)}</span>
             ) : null}
           </div>
-          <p className="mt-2 text-sm">{item.body}</p>
+          <p className="line-clamp-3 text-xs break-words text-fg-muted">{item.body}</p>
           {item.lastError ? (
-            <p className="mt-1 text-xs text-destructive">Último erro: {item.lastError}</p>
+            <div className="flex flex-col gap-1">
+              <span className="text-xs font-semibold text-fg-muted">Último erro</span>
+              <code className="rounded-md border border-border bg-canvas-inset px-2 py-1 font-mono text-xs break-words text-danger">
+                {item.lastError}
+              </code>
+            </div>
           ) : null}
           {item.status === 'failed' || item.status === 'cancelled' ? (
             <Button
+              type="button"
               size="sm"
               variant="outline"
-              className="mt-2"
+              className="self-start"
               disabled={busyId === item.id}
               onClick={() => retry(item.id)}
             >

@@ -111,10 +111,16 @@ function EmployeeRowEditor({ employee }: EmployeeRowEditorProps) {
       </TableCell>
       <TableCell>
         <div className="flex gap-2">
-          <Button size="xs" onClick={save} disabled={busy !== null}>
+          <Button type="button" size="sm" onClick={save} disabled={busy !== null}>
             {busy === 'save' ? 'Salvando…' : 'Salvar'}
           </Button>
-          <Button size="xs" variant="destructive" onClick={remove} disabled={busy !== null}>
+          <Button
+            type="button"
+            size="sm"
+            variant="destructive"
+            onClick={remove}
+            disabled={busy !== null}
+          >
             {busy === 'delete' ? 'Excluindo…' : 'Excluir'}
           </Button>
         </div>
@@ -163,53 +169,68 @@ export function EmployeesManager({ employees }: { employees: EmployeeView[] }) {
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <form onSubmit={createEmployee} className="flex flex-wrap items-end gap-3">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="new-employee-name">Nome</Label>
-          <Input
-            id="new-employee-name"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            className="w-48"
-          />
+    <section className="rounded-md border border-border bg-card shadow-[var(--shadow-resting)]">
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3">
+        <div className="flex flex-col gap-0.5">
+          <h2 className="text-base font-semibold text-fg-default">Funcionários</h2>
+          <p className="text-xs text-fg-muted">
+            Funcionários disponíveis para associação com os veículos. O ID do remetente é usado pelo
+            worker para reconhecer quem enviou a foto.
+          </p>
         </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="new-employee-sender">ID do remetente WhatsApp (opcional)</Label>
-          <Input
-            id="new-employee-sender"
-            value={senderId}
-            onChange={(event) => setSenderId(event.target.value)}
-            className="w-56"
-          />
-        </div>
-        <Button type="submit" disabled={creating}>
+        <Button type="submit" form="employee-create-form" size="sm" disabled={creating}>
           {creating ? 'Cadastrando…' : 'Cadastrar funcionário'}
         </Button>
-        {error ? <p className="w-full text-sm text-destructive">{error}</p> : null}
-      </form>
+      </header>
 
-      {employees.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nenhum funcionário cadastrado.</p>
-      ) : (
-        <div className="overflow-x-auto rounded-lg border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Nome</TableHead>
-                <TableHead>ID do remetente</TableHead>
-                <TableHead>Ativo</TableHead>
-                <TableHead>Ações</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {employees.map((employee) => (
-                <EmployeeRowEditor key={employee.id} employee={employee} />
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      )}
-    </div>
+      <div className="flex flex-col gap-3 px-4 py-4">
+        <form id="employee-create-form" onSubmit={createEmployee} className="grid gap-3 sm:grid-cols-2">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="new-employee-name" className="text-xs font-semibold text-fg-default">
+              Nome
+            </Label>
+            <Input
+              id="new-employee-name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="new-employee-sender" className="text-xs font-semibold text-fg-default">
+              ID do remetente WhatsApp (opcional)
+            </Label>
+            <Input
+              id="new-employee-sender"
+              value={senderId}
+              onChange={(event) => setSenderId(event.target.value)}
+            />
+          </div>
+        </form>
+
+        {error ? <p className="text-xs text-danger">{error}</p> : null}
+
+        {employees.length === 0 ? (
+          <p className="text-sm text-fg-muted">Nenhum funcionário cadastrado.</p>
+        ) : (
+          <div className="overflow-x-auto rounded-md border border-border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Nome</TableHead>
+                  <TableHead>ID do remetente</TableHead>
+                  <TableHead>Ativo</TableHead>
+                  <TableHead>Ações</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {employees.map((employee) => (
+                  <EmployeeRowEditor key={employee.id} employee={employee} />
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </div>
+    </section>
   );
 }

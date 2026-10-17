@@ -101,15 +101,17 @@ export function DetailsForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-      <div className="grid gap-4 sm:grid-cols-2">
+    <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="employee-mode">Funcionário</Label>
+          <Label htmlFor="employee-mode" className="text-xs font-semibold text-fg-default">
+            Funcionário
+          </Label>
           <select
             id="employee-mode"
             value={employeeMode}
             onChange={(event) => setEmployeeMode(event.target.value)}
-            className="h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="h-8 rounded-md border border-input bg-card px-2.5 text-sm text-fg-default outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             <option value={NO_EMPLOYEE}>Sem funcionário</option>
             {employees.map((employee) => (
@@ -122,7 +124,9 @@ export function DetailsForm({
         </div>
         {employeeMode === FREE_EMPLOYEE ? (
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="employee-name">Nome do funcionário</Label>
+            <Label htmlFor="employee-name" className="text-xs font-semibold text-fg-default">
+              Nome do funcionário
+            </Label>
             <Input
               id="employee-name"
               value={freeName}
@@ -132,18 +136,22 @@ export function DetailsForm({
           </div>
         ) : null}
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="predicted">Previsão de entrega</Label>
+          <Label htmlFor="predicted" className="text-xs font-semibold text-fg-default">
+            Previsão de entrega
+          </Label>
           <Input
             id="predicted"
             type="datetime-local"
             value={predicted}
             onChange={(event) => setPredicted(event.target.value)}
           />
-          <p className="text-xs text-muted-foreground">Fuso: {timezone}</p>
+          <p className="text-xs text-fg-muted">Fuso: {timezone}</p>
         </div>
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="notes">Notas</Label>
+        <Label htmlFor="notes" className="text-xs font-semibold text-fg-default">
+          Notas
+        </Label>
         <Textarea
           id="notes"
           value={notes}
@@ -153,14 +161,14 @@ export function DetailsForm({
         />
       </div>
       {errors.length > 0 ? (
-        <ul className="text-sm text-destructive">
+        <ul className="text-xs text-danger">
           {errors.map((message) => (
             <li key={message}>{message}</li>
           ))}
         </ul>
       ) : null}
       <div>
-        <Button type="submit" disabled={loading}>
+        <Button type="submit" size="sm" disabled={loading}>
           {loading ? 'Salvando…' : 'Salvar alterações'}
         </Button>
       </div>

@@ -6,15 +6,9 @@ import { createClient } from '@/lib/supabase/server';
 import { getProfile, getSessionUser, isAdmin } from '@/lib/auth';
 import type { BusinessSettingsRow, EmployeeRow } from '@/lib/db-types';
 import { mapBusinessSettings, mapEmployee } from '@/lib/mappers';
+import { PageHeader } from '@/components/page-header';
 import { EmployeesManager, type EmployeeView } from '@/components/settings/employees-manager';
 import { SettingsForm } from '@/components/settings/settings-form';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
 
 export const metadata: Metadata = {
   title: 'Configurações — Quality 10',
@@ -59,42 +53,15 @@ export default async function SettingsPage() {
   });
 
   return (
-    <div className="min-h-svh bg-muted">
-      <header className="border-b bg-background">
-        <div className="mx-auto max-w-6xl px-4 py-3">
-          <h1 className="text-lg font-semibold">Configurações</h1>
-          <p className="text-xs text-muted-foreground">
-            Ajustes do negócio e cadastro de funcionários
-          </p>
+    <>
+        <PageHeader
+          title="Configurações"
+          description="Ajustes do negócio e cadastro de funcionários"
+        />
+        <div className="flex flex-col gap-4">
+          <SettingsForm initial={initial} />
+          <EmployeesManager employees={employees} />
         </div>
-      </header>
-
-      <main className="mx-auto flex max-w-6xl flex-col gap-4 p-4">
-        <Card>
-          <CardHeader>
-            <CardTitle>Dados do negócio</CardTitle>
-            <CardDescription>
-              Configurações usadas em relatórios, associação de mensagens e avisos de entrega.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <SettingsForm initial={initial} />
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Funcionários</CardTitle>
-            <CardDescription>
-              Funcionários disponíveis para associação com os veículos. O ID do remetente é usado
-              pelo worker para reconhecer quem enviou a foto.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <EmployeesManager employees={employees} />
-          </CardContent>
-        </Card>
-      </main>
-    </div>
+    </>
   );
 }

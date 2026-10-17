@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { IncomingMessage } from '@quality10/shared';
-import { importMessageKey } from '@quality10/shared/node';
+import { stableMessageKey } from '@quality10/shared/node';
 import { ingestMessage } from '../src/ingest.js';
 import { MemoryDb } from './helpers/memory-db.js';
 import { silentLogger } from './helpers/logger.js';
@@ -16,7 +16,7 @@ function buildMessage(options: {
   quotedMessageKey?: string | null;
 }): IncomingMessage {
   return {
-    messageKey: importMessageKey({
+    messageKey: stableMessageKey({
       senderName: options.senderName,
       senderId: null,
       ts: options.ts,
@@ -43,7 +43,7 @@ describe('ingestão — ordens de associação entre anexo e horário', () => {
       kind: 'text',
       body: 'entrega 17h',
     });
-    await ingestMessage(db, text, { source: 'live' }, silentLogger);
+    await ingestMessage(db, text, {}, silentLogger);
     expect(db.vehicles.size).toBe(0);
 
     const photo = buildMessage({
@@ -53,7 +53,7 @@ describe('ingestão — ordens de associação entre anexo e horário', () => {
       body: 'foto do carro',
       mediaName: 'IMG-1.jpg',
     });
-    const outcome = await ingestMessage(db, photo, { source: 'live' }, silentLogger);
+    const outcome = await ingestMessage(db, photo, {}, silentLogger);
 
     expect(outcome.vehicleIds).toHaveLength(1);
     const vehicle = db.vehicles.get(outcome.vehicleIds[0] as string);
@@ -77,7 +77,7 @@ describe('ingestão — ordens de associação entre anexo e horário', () => {
       body: 'carro chegou',
       mediaName: 'IMG-2.jpg',
     });
-    const created = await ingestMessage(db, photo, { source: 'live' }, silentLogger);
+    const created = await ingestMessage(db, photo, {}, silentLogger);
     const vehicleId = created.vehicleIds[0] as string;
     expect(db.vehicles.get(vehicleId)?.needsReview).toBe(true);
 
@@ -88,7 +88,7 @@ describe('ingestão — ordens de associação entre anexo e horário', () => {
       body: 'sai às 19h',
       quotedMessageKey: photo.messageKey,
     });
-    const outcome = await ingestMessage(db, reply, { source: 'live' }, silentLogger);
+    const outcome = await ingestMessage(db, reply, {}, silentLogger);
 
     expect(outcome.vehicleIds).toEqual([vehicleId]);
     expect(db.vehicles.size).toBe(1);
@@ -106,7 +106,7 @@ describe('ingestão — ordens de associação entre anexo e horário', () => {
       kind: 'text',
       body: 'entrega 18h',
     });
-    await ingestMessage(db, text, { source: 'live' }, silentLogger);
+    await ingestMessage(db, text, {}, silentLogger);
 
     const photo = buildMessage({
       senderName: 'Pedro',
@@ -116,7 +116,7 @@ describe('ingestão — ordens de associação entre anexo e horário', () => {
       mediaName: 'IMG-3.jpg',
       quotedMessageKey: text.messageKey,
     });
-    const outcome = await ingestMessage(db, photo, { source: 'live' }, silentLogger);
+    const outcome = await ingestMessage(db, photo, {}, silentLogger);
 
     const vehicle = db.vehicles.get(outcome.vehicleIds[0] as string);
     expect(vehicle?.predictedDeliveryAt?.toISOString()).toBe(
@@ -139,7 +139,7 @@ describe('ingestão — ordens de associação entre anexo e horário', () => {
       body: null,
       mediaName: 'IMG-4.jpg',
     });
-    const outcome = await ingestMessage(db, photo, { source: 'live' }, silentLogger);
+    const outcome = await ingestMessage(db, photo, {}, silentLogger);
     const vehicle = db.vehicles.get(outcome.vehicleIds[0] as string);
     expect(vehicle?.predictedDeliveryAt).toBeNull();
     expect(vehicle?.needsReview).toBe(true);
@@ -161,7 +161,7 @@ describe('ingestão — anexo de imagem e idempotência', () => {
     const outcome = await ingestMessage(
       db,
       photo,
-      { source: 'live', photoBuffer: bytes },
+      { photoBuffer: bytes },
       silentLogger,
     );
 
@@ -190,8 +190,8 @@ describe('ingestão — anexo de imagem e idempotência', () => {
     });
     expect(repeat.messageKey).toBe(first.messageKey);
 
-    const a = await ingestMessage(db, first, { source: 'live' }, silentLogger);
-    const b = await ingestMessage(db, repeat, { source: 'live' }, silentLogger);
+    const a = await ingestMessage(db, first, {}, silentLogger);
+    const b = await ingestMessage(db, repeat, {}, silentLogger);
     expect(a.inserted).toBe(true);
     expect(b.inserted).toBe(false);
     expect(b.vehicleIds).toEqual([]);

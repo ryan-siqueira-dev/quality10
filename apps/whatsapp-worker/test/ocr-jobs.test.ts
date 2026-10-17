@@ -27,7 +27,6 @@ async function seedVehicleWithPhoto(): Promise<{
     mediaPath: 'photo-key.jpg',
     quotedMessageKey: null,
     extractedDeliveryTime: null,
-    source: 'live',
   };
   const { id: messageId } = await db.insertMessage(message);
   const vehicleId = await db.insertVehicle({
@@ -40,8 +39,6 @@ async function seedVehicleWithPhoto(): Promise<{
     employeeName: 'João',
     receivedAt: new Date('2026-10-16T13:02:00-03:00'),
     predictedDeliveryAt: null,
-    source: 'live',
-    historical: false,
     originalMessageKey: 'photo-key',
     ocrConfidence: null,
     whatsappSendStatus: 'pending',

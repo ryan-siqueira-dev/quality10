@@ -9,7 +9,7 @@
 
 2. **Backend/regras de negócio** — dividido em duas camadas:
    - **Postgres (RPCs `SECURITY DEFINER`)**: transições críticas (`mark_vehicle_ready`,
-     `transition_vehicle`, `update_vehicle_plate`, `complete_historical_vehicles`, `retry_outbox`)
+     `transition_vehicle`, `update_vehicle_plate`, `retry_outbox`)
      são atômicas e idempotentes no banco. A conclusão grava estado + enfileira o aviso em uma
      única transação.
    - **`packages/shared`**: domínio puro testável (placas, extração de horários, associação de

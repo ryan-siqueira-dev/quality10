@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { interpretPlateFromText, normalizeOcrText } from '../src/plate-interpret.js';
 import { normalizeSenderName, stripAccents } from '../src/normalize.js';
-import { importMessageKey } from '../src/import-key.js';
+import { stableMessageKey } from '../src/message-key.js';
 
 describe('plate-interpret', () => {
   it('normaliza texto de OCR', () => {
@@ -45,11 +45,11 @@ describe('normalize', () => {
       body: 'entrega 16h',
       mediaName: 'IMG-1.jpg',
     };
-    const a = importMessageKey(base);
-    const b = importMessageKey({ ...base, senderName: 'JOÃO' });
+    const a = stableMessageKey(base);
+    const b = stableMessageKey({ ...base, senderName: 'JOÃO' });
     expect(a).toBe(b);
     expect(a).toHaveLength(40);
-    const c = importMessageKey({ ...base, body: 'outra coisa' });
+    const c = stableMessageKey({ ...base, body: 'outra coisa' });
     expect(c).not.toBe(a);
   });
 });

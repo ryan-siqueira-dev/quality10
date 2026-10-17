@@ -2,7 +2,7 @@ import './load-env.js';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { type IncomingMessage, type MessageKind } from '@quality10/shared';
-import { importMessageKey } from '@quality10/shared/node';
+import { stableMessageKey } from '@quality10/shared/node';
 import type { WorkerConfig } from './config.js';
 import { loadConfig } from './config.js';
 import type { WorkerDb } from './db.js';
@@ -150,7 +150,7 @@ function startRealConnection(
         const incoming: IncomingMessage = {
           messageKey: messageId
             ? `wa:${messageId}`
-            : importMessageKey({
+            : stableMessageKey({
                 senderName,
                 senderId,
                 ts,
@@ -169,7 +169,7 @@ function startRealConnection(
         await ingestMessage(
           db,
           incoming,
-          { source: 'live', messageId, photoBuffer },
+          { messageId, photoBuffer },
           logger,
         );
       } catch (error) {

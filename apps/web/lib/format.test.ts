@@ -75,7 +75,6 @@ describe('eventLabel', () => {
     expect(eventLabel('plate_corrected', { from: 'ABC1234', to: 'ABC1D23' })).toBe(
       'Placa corrigida: ABC1234 → ABC1D23',
     );
-    expect(eventLabel('historical_completed', {})).toBe('Veículo histórico concluído');
     expect(eventLabel('evento_desconhecido', {})).toBe('evento_desconhecido');
   });
 });

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
+import { CarFrontIcon } from 'lucide-react';
 import { loginSchema, signupSchema } from '@/lib/shared';
 import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -119,13 +120,18 @@ export function LoginForm() {
   }
 
   return (
-    <Card className="w-full max-w-sm">
-      <CardHeader>
-        <CardTitle>Quality 10</CardTitle>
+    <Card className="w-full max-w-[340px] border-border shadow-[var(--shadow-resting)]">
+      <CardHeader className="items-center gap-2 text-center">
+        <span className="flex size-12 items-center justify-center rounded-full border border-border bg-canvas-subtle">
+          <CarFrontIcon className="size-6 text-success" />
+        </span>
+        <CardTitle className="text-xl font-semibold">
+          {mode === 'login' ? 'Entrar no Quality 10' : 'Criar conta'}
+        </CardTitle>
         <CardDescription>
           {mode === 'login'
-            ? 'Entre para acompanhar a operação da lavação'
-            : 'Crie a conta do primeiro usuário (vire administrador depois)'}
+            ? 'Acompanhe a operação da lavação'
+            : 'Conta do primeiro usuário (vire administrador depois)'}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -164,12 +170,12 @@ export function LoginForm() {
               required
             />
             {mode === 'signup' ? (
-              <p className="text-xs text-muted-foreground">Mínimo de 8 caracteres.</p>
+              <p className="text-xs text-fg-muted">Mínimo de 8 caracteres.</p>
             ) : null}
           </div>
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
-          {info ? <p className="text-sm text-muted-foreground">{info}</p> : null}
-          <Button type="submit" disabled={loading}>
+          {info ? <p className="text-sm text-fg-muted">{info}</p> : null}
+          <Button type="submit" className="w-full" disabled={loading}>
             {loading
               ? mode === 'signup'
                 ? 'Criando conta…'
@@ -181,7 +187,7 @@ export function LoginForm() {
           <button
             type="button"
             onClick={() => switchMode(mode === 'login' ? 'signup' : 'login')}
-            className="text-sm text-primary underline-offset-4 hover:underline"
+            className="text-sm text-accent-fg underline-offset-4 hover:underline"
           >
             {mode === 'login' ? 'Criar conta' : 'Já tenho conta — entrar'}
           </button>

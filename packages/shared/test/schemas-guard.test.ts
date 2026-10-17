@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   businessSettingsInputSchema,
-  importMetaSchema,
   plateInputSchema,
   simulateMessageSchema,
 } from '../src/schemas.js';

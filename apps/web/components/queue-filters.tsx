@@ -2,12 +2,11 @@
 
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { XIcon } from 'lucide-react';
+import { SearchIcon, XIcon } from 'lucide-react';
 import type { QueueFilterInput, VehicleStatus } from '@quality10/shared';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -85,95 +84,94 @@ export function QueueFilters({ initialFilters }: QueueFiltersProps) {
   }
 
   return (
-    <div className="rounded-lg border bg-card p-3">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="flex min-w-40 flex-1 flex-col gap-1.5">
-          <Label htmlFor="filter-status">Status</Label>
-          <Select
-            value={status}
-            items={SELECT_ITEMS}
-            onValueChange={(value) => {
-              const next = value ?? 'all';
-              setStatus(next);
-              applyUrl({ status: next, plate, dateFrom, dateTo, needsReview });
-            }}
-          >
-            <SelectTrigger id="filter-status" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(SELECT_ITEMS).map(([value, label]) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="flex min-w-40 flex-1 flex-col gap-1.5">
-          <Label htmlFor="filter-plate">Placa</Label>
-          <Input
-            id="filter-plate"
-            placeholder="ABC1D23"
-            value={plate}
-            onChange={(event) => setPlate(event.target.value)}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="filter-date-from">Recebidos de</Label>
-          <Input
-            id="filter-date-from"
-            type="date"
-            value={dateFrom}
-            onChange={(event) => {
-              setDateFrom(event.target.value);
-              applyUrl({
-                status,
-                plate,
-                dateFrom: event.target.value,
-                dateTo,
-                needsReview,
-              });
-            }}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="filter-date-to">Até</Label>
-          <Input
-            id="filter-date-to"
-            type="date"
-            value={dateTo}
-            onChange={(event) => {
-              setDateTo(event.target.value);
-              applyUrl({
-                status,
-                plate,
-                dateFrom,
-                dateTo: event.target.value,
-                needsReview,
-              });
-            }}
-          />
-        </div>
-        <label className="flex items-center gap-2 text-sm">
-          <Checkbox
-            checked={needsReview}
-            onCheckedChange={(checked) => {
-              const next = checked === true;
-              setNeedsReview(next);
-              applyUrl({ status, plate, dateFrom, dateTo, needsReview: next });
-            }}
-          />
-          Somente revisão pendente
-        </label>
-        <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
-          <XIcon />
-          Limpar filtros
-        </Button>
-        {isPending ? (
-          <span className="text-xs text-muted-foreground">Atualizando…</span>
-        ) : null}
+    <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-card p-2 shadow-[var(--shadow-resting)]">
+      <div className="relative min-w-48 flex-1">
+        <SearchIcon
+          className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-fg-muted"
+          aria-hidden
+        />
+        <Input
+          aria-label="Buscar por placa"
+          placeholder="Buscar placa…"
+          className="ps-8"
+          value={plate}
+          onChange={(event) => setPlate(event.target.value)}
+        />
       </div>
+      <Select
+        value={status}
+        items={SELECT_ITEMS}
+        onValueChange={(value) => {
+          const next = value ?? 'all';
+          setStatus(next);
+          applyUrl({ status: next, plate, dateFrom, dateTo, needsReview });
+        }}
+      >
+        <SelectTrigger id="filter-status" aria-label="Filtrar por status" className="min-w-40">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {Object.entries(SELECT_ITEMS).map(([value, label]) => (
+            <SelectItem key={value} value={value}>
+              {label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <div className="flex items-center gap-1.5">
+        <span className="text-xs text-fg-muted">Período</span>
+        <Input
+          aria-label="Recebidos de"
+          type="date"
+          className="w-[9.25rem]"
+          value={dateFrom}
+          onChange={(event) => {
+            setDateFrom(event.target.value);
+            applyUrl({
+              status,
+              plate,
+              dateFrom: event.target.value,
+              dateTo,
+              needsReview,
+            });
+          }}
+        />
+        <span aria-hidden className="text-xs text-fg-subtle">
+          –
+        </span>
+        <Input
+          aria-label="Até"
+          type="date"
+          className="w-[9.25rem]"
+          value={dateTo}
+          onChange={(event) => {
+            setDateTo(event.target.value);
+            applyUrl({
+              status,
+              plate,
+              dateFrom,
+              dateTo: event.target.value,
+              needsReview,
+            });
+          }}
+        />
+      </div>
+      <label className="flex items-center gap-2 text-sm text-fg-default">
+        <Checkbox
+          checked={needsReview}
+          onCheckedChange={(checked) => {
+            const next = checked === true;
+            setNeedsReview(next);
+            applyUrl({ status, plate, dateFrom, dateTo, needsReview: next });
+          }}
+        />
+        Somente revisão pendente
+      </label>
+      <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
+        <XIcon />
+        Limpar filtros
+      </Button>
+      {isPending ? <span className="text-xs text-fg-muted">Atualizando…</span> : null}
     </div>
   );
 }

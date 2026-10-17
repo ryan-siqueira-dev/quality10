@@ -81,7 +81,6 @@ interface ReportVehicleRow {
   predicted_delivery_at: string | null;
   completed_at: string | null;
   washing_started_at: string | null;
-  historical: boolean;
 }
 
 function mapReportVehicle(row: ReportVehicleRow): ReportVehicle {
@@ -92,7 +91,6 @@ function mapReportVehicle(row: ReportVehicleRow): ReportVehicle {
     predictedDeliveryAt: safeDate(row.predicted_delivery_at),
     completedAt: safeDate(row.completed_at),
     washingStartedAt: safeDate(row.washing_started_at),
-    historical: row.historical,
   };
 }
 
@@ -102,7 +100,7 @@ async function fetchReportVehicles(
 ): Promise<ReportVehicle[]> {
   const { data, error } = await supabase
     .from('vehicles')
-    .select('id,status,received_at,predicted_delivery_at,completed_at,washing_started_at,historical')
+    .select('id,status,received_at,predicted_delivery_at,completed_at,washing_started_at')
     .or(
       `and(received_at.gte."${slice.previousStart.toISOString()}",received_at.lt."${slice.end.toISOString()}"),and(completed_at.gte."${slice.previousStart.toISOString()}",completed_at.lt."${slice.end.toISOString()}")`,
     )

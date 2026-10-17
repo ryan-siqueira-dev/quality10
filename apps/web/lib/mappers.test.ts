@@ -21,8 +21,6 @@ const vehicleRow = {
   washing_started_at: null,
   completed_at: null,
   status: 'waiting' as const,
-  source: 'live' as const,
-  historical: false,
   original_message_key: 'key-1',
   ocr_confidence: '0.850',
   whatsapp_send_status: 'pending',

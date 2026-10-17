@@ -20,8 +20,7 @@ function vehicle(partial: Partial<ReportVehicle> & { id: string }): ReportVehicl
     predictedDeliveryAt: null,
     completedAt: null,
     washingStartedAt: null,
-    historical: false,
-    ...partial,
+      ...partial,
   };
 }
 
@@ -46,7 +45,6 @@ describe('reportToCsv — exportação diária', () => {
     expect(lines).toContain('data,2026-10-05');
     expect(lines).toContain('recebidos,5');
     expect(lines).toContain('concluidos,5');
-    expect(lines).toContain('concluidos_sem_hora,0');
     expect(lines).toContain('pendentes,0');
     expect(lines).toContain('media_por_hora,0.6');
     expect(lines).toContain('no_prazo,5');
@@ -104,7 +102,6 @@ describe('reportToCsv — exportação de período', () => {
     expect(lines).toContain('periodo,2026-10-05..2026-10-11');
     expect(lines).toContain('recebidos,2');
     expect(lines).toContain('concluidos,2');
-    expect(lines).toContain('concluidos_sem_hora,0');
     expect(lines).toContain('media_por_dia_trabalhado,0.3');
     expect(lines).toContain('dias_trabalhados,6');
     expect(lines).toContain('no_prazo,2');

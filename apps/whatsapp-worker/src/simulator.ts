@@ -6,7 +6,7 @@ import {
   type IncomingMessage,
   type WhatsAppMode,
 } from '@quality10/shared';
-import { importMessageKey, type OcrEngine } from '@quality10/shared/node';
+import { stableMessageKey, type OcrEngine } from '@quality10/shared/node';
 import { PHOTO_BUCKET, type WorkerDb } from './db.js';
 import { ingestMessage, photoObjectPath } from './ingest.js';
 import { errorMessage, type Logger } from './logger.js';
@@ -115,7 +115,7 @@ async function handleSimulateIncoming(
     trimmedBody.length > 0 ? trimmedBody : parsed.deliveryTime ? `entrega ${parsed.deliveryTime}` : null;
 
   const ts = new Date();
-  const messageKey = importMessageKey({
+  const messageKey = stableMessageKey({
     senderName: parsed.senderName,
     senderId: null,
     ts,
@@ -157,7 +157,7 @@ async function handleSimulateIncoming(
   const outcome = await ingestMessage(
     options.db,
     incoming,
-    { source: 'live', messageId: null, photoBuffer: null },
+    { messageId: null, photoBuffer: null },
     options.logger,
   );
   options.logger.info('simulated_message_ingested', {

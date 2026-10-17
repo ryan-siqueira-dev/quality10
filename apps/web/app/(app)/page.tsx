@@ -1,13 +1,12 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import type { BusinessSettings, ConnectionStatus, UserRole, WhatsAppMode } from '@quality10/shared';
-import { DEFAULT_BUSINESS_SETTINGS, addDays, startOfDayTz } from '@/lib/shared';
+import type { BusinessSettings } from '@quality10/shared';
+import { addDays, startOfDayTz } from '@/lib/shared';
 import { createClient } from '@/lib/supabase/server';
-import { getProfile, getSessionUser } from '@/lib/auth';
-import { mapBusinessSettings, mapConnectionState } from '@/lib/mappers';
-import type { BusinessSettingsRow, ConnectionStateRow } from '@/lib/db-types';
+import { getSessionUser } from '@/lib/auth';
 import { parseQueueFilters, type SearchParamsRecord } from '@/lib/queue';
-import { AppHeader } from '@/components/app-header';
+import { loadBusinessSettings } from '@/lib/header';
+import { PageHeader } from '@/components/page-header';
 import { DayCards, type DayCounts } from '@/components/day-cards';
 import { QueueFilters } from '@/components/queue-filters';
 import { QueueSection } from '@/components/queue-section';
@@ -18,38 +17,6 @@ import { Suspense } from 'react';
 export const metadata: Metadata = {
   title: 'Operação — Quality 10',
 };
-
-interface HeaderData {
-  businessName: string;
-  userEmail: string;
-  userRole: UserRole;
-  connectionStatus: ConnectionStatus;
-  whatsappMode: WhatsAppMode;
-  settings: BusinessSettings;
-}
-
-async function loadHeader(supabase: Awaited<ReturnType<typeof createClient>>, userId: string): Promise<HeaderData> {
-  const [profileResult, settingsResult, connectionResult] = await Promise.all([
-    getProfile(supabase, userId),
-    supabase.from('business_settings').select('*').returns<BusinessSettingsRow[]>(),
-    supabase.from('whatsapp_connection_state').select('*').returns<ConnectionStateRow[]>(),
-  ]);
-  const settings = settingsResult.data?.[0]
-    ? mapBusinessSettings(settingsResult.data[0])
-    : DEFAULT_BUSINESS_SETTINGS;
-  const connection = connectionResult.data?.[0]
-    ? mapConnectionState(connectionResult.data[0])
-    : null;
-
-  return {
-    businessName: settings.businessName,
-    userEmail: profileResult?.email ?? '',
-    userRole: profileResult?.role ?? 'operator',
-    connectionStatus: connection?.status ?? 'disconnected',
-    whatsappMode: connection?.mode ?? settings.whatsappMode,
-    settings,
-  };
-}
 
 async function loadCounts(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -109,21 +76,17 @@ export default async function DashboardPage({
   const user = await getSessionUser(supabase);
   if (!user) redirect('/login');
 
-  const header = await loadHeader(supabase, user.id);
-  const counts = await loadCounts(supabase, header.settings);
+  const settings = await loadBusinessSettings();
+  const counts = await loadCounts(supabase, settings);
   const filters = parseQueueFilters(params);
   const denied = params.msg === 'acesso-negado';
 
   return (
-    <div className="min-h-svh bg-muted">
-      <AppHeader
-        businessName={header.businessName}
-        userEmail={header.userEmail}
-        userRole={header.userRole}
-        connectionStatus={header.connectionStatus}
-        whatsappMode={header.whatsappMode}
-      />
-      <main className="mx-auto flex max-w-6xl flex-col gap-4 p-4">
+    <>
+        <PageHeader
+          title="Operação"
+          description="Acompanhe os recebimentos, lavagens e entregas do dia."
+        />
         {denied ? (
           <Alert variant="destructive">
             <AlertTitle>Acesso negado</AlertTitle>
@@ -132,20 +95,18 @@ export default async function DashboardPage({
             </AlertDescription>
           </Alert>
         ) : null}
-
-        <section className="flex flex-col gap-2">
-          <h2 className="text-base font-semibold">Operação do dia</h2>
-          <DayCards counts={counts} warningMinutes={header.settings.deliveryWarningMinutes} />
+        <section aria-label="Resumo do dia">
+          <DayCards counts={counts} warningMinutes={settings.deliveryWarningMinutes} />
         </section>
-
-        <section className="flex flex-col gap-3">
-          <h2 className="text-base font-semibold">Fila de veículos</h2>
+        <section className="flex flex-col gap-3" aria-labelledby="fila-veiculos">
+          <h2 id="fila-veiculos" className="text-base font-semibold text-fg-default">
+            Fila de veículos
+          </h2>
           <QueueFilters initialFilters={filters} />
           <Suspense key={JSON.stringify(filters)} fallback={<QueueSkeleton />}>
-            <QueueSection filters={filters} settings={header.settings} />
+            <QueueSection filters={filters} settings={settings} />
           </Suspense>
         </section>
-      </main>
-    </div>
+    </>
   );
 }

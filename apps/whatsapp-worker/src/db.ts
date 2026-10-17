@@ -3,7 +3,6 @@ import type {
   ConnectionStatus,
   JobType,
   MessageKind,
-  MessageSource,
   OutboxStatus,
   PlateStatus,
   RelationKind,
@@ -33,7 +32,6 @@ export interface MessageRecord {
   mediaPath: string | null;
   quotedMessageKey: string | null;
   extractedDeliveryTime: Date | null;
-  source: MessageSource;
 }
 
 export interface MessageInsert {
@@ -48,7 +46,6 @@ export interface MessageInsert {
   mediaPath: string | null;
   quotedMessageKey: string | null;
   extractedDeliveryTime: Date | null;
-  source: MessageSource;
 }
 
 export interface VehicleRecord {
@@ -61,8 +58,6 @@ export interface VehicleRecord {
   employeeName: string | null;
   receivedAt: Date;
   predictedDeliveryAt: Date | null;
-  source: MessageSource;
-  historical: boolean;
   originalMessageKey: string | null;
   ocrConfidence: number | null;
   whatsappSendStatus: string | null;
@@ -79,8 +74,6 @@ export interface VehicleInsert {
   employeeName: string | null;
   receivedAt: Date;
   predictedDeliveryAt: Date | null;
-  source: MessageSource;
-  historical: boolean;
   originalMessageKey: string | null;
   ocrConfidence: number | null;
   whatsappSendStatus: string | null;
@@ -229,11 +222,6 @@ function messageKind(value: unknown): MessageKind {
   return 'other';
 }
 
-function messageSource(value: unknown): MessageSource {
-  const raw = str(value);
-  return raw === 'import' ? 'import' : 'live';
-}
-
 function plateStatus(value: unknown): PlateStatus {
   const raw = str(value);
   if (raw === 'confirmed' || raw === 'ocr' || raw === 'unknown' || raw === 'needs_review') {
@@ -293,7 +281,6 @@ function mapMessage(row: RawRecord): MessageRecord {
     mediaPath: str(row.media_path),
     quotedMessageKey: str(row.quoted_message_key),
     extractedDeliveryTime: date(row.extracted_delivery_time),
-    source: messageSource(row.source),
   };
 }
 
@@ -308,8 +295,6 @@ function mapVehicle(row: RawRecord): VehicleRecord {
     employeeName: str(row.employee_name),
     receivedAt: reqDate(row.received_at, 'received_at'),
     predictedDeliveryAt: date(row.predicted_delivery_at),
-    source: messageSource(row.source),
-    historical: bool(row.historical),
     originalMessageKey: str(row.original_message_key),
     ocrConfidence: num(row.ocr_confidence),
     whatsappSendStatus: str(row.whatsapp_send_status),
@@ -380,7 +365,6 @@ function messageRowValues(message: MessageInsert): RawRecord {
     media_path: message.mediaPath,
     quoted_message_key: message.quotedMessageKey,
     extracted_delivery_time: isoOrNull(message.extractedDeliveryTime),
-    source: message.source,
   };
 }
 
@@ -395,8 +379,6 @@ function vehicleRowValues(vehicle: VehicleInsert): RawRecord {
     employee_name: vehicle.employeeName,
     received_at: vehicle.receivedAt.toISOString(),
     predicted_delivery_at: isoOrNull(vehicle.predictedDeliveryAt),
-    source: vehicle.source,
-    historical: vehicle.historical,
     original_message_key: vehicle.originalMessageKey,
     ocr_confidence: vehicle.ocrConfidence,
     whatsapp_send_status: vehicle.whatsappSendStatus,

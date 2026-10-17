@@ -65,7 +65,6 @@ export async function GET(request: NextRequest) {
     ? [
         { label: 'Recebidos', value: String(daily.received) },
         { label: 'Concluídos', value: String(daily.completed) },
-        { label: 'Concluídos sem hora', value: String(daily.completedNoTimestamp) },
         { label: 'Pendentes', value: String(daily.pending) },
         {
           label: 'Média por hora',
@@ -82,7 +81,6 @@ export async function GET(request: NextRequest) {
       ? [
           { label: 'Recebidos', value: String(periodic.totalReceived) },
           { label: 'Concluídos', value: String(periodic.totalCompleted) },
-          { label: 'Concluídos sem hora', value: String(periodic.completedNoTimestamp) },
           {
             label: 'Média por dia trabalhado',
             value: periodic.avgPerWorkedDay === null ? '—' : String(periodic.avgPerWorkedDay),

@@ -4,9 +4,6 @@ export type VehicleStatus = (typeof VEHICLE_STATUSES)[number];
 export const PLATE_STATUSES = ['confirmed', 'ocr', 'unknown', 'needs_review'] as const;
 export type PlateStatus = (typeof PLATE_STATUSES)[number];
 
-export const MESSAGE_SOURCES = ['live', 'import'] as const;
-export type MessageSource = (typeof MESSAGE_SOURCES)[number];
-
 export const MESSAGE_KINDS = ['image', 'text', 'system', 'other'] as const;
 export type MessageKind = (typeof MESSAGE_KINDS)[number];
 
@@ -94,7 +91,6 @@ export interface WhatsAppMessage {
   mediaPath: string | null;
   quotedMessageKey: string | null;
   extractedDeliveryTime: Date | null;
-  source: MessageSource;
   createdAt: Date;
 }
 
@@ -112,8 +108,6 @@ export interface Vehicle {
   washingStartedAt: Date | null;
   completedAt: Date | null;
   status: VehicleStatus;
-  source: MessageSource;
-  historical: boolean;
   originalMessageKey: string | null;
   ocrConfidence: number | null;
   whatsappSendStatus: string | null;

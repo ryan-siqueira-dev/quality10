@@ -66,13 +66,13 @@ export function StatusActions({ vehicleId, status }: StatusActionsProps) {
   }
 
   if (transitions.length === 0) {
-    return <p className="text-sm text-muted-foreground">Nenhuma transição disponível.</p>;
+    return <p className="text-xs text-fg-muted">Nenhuma transição disponível.</p>;
   }
 
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       {transitions.includes('ready') && status !== 'ready' ? (
-        <Button onClick={markReady} disabled={busy !== null}>
+        <Button type="button" size="sm" onClick={markReady} disabled={busy !== null}>
           {busy === 'ready' ? 'Marcando…' : 'Marcar como pronto'}
         </Button>
       ) : null}
@@ -81,11 +81,21 @@ export function StatusActions({ vehicleId, status }: StatusActionsProps) {
         .map((target) => (
           <Button
             key={target}
+            type="button"
+            size="sm"
             variant="outline"
             disabled={busy !== null}
             onClick={() => changeStatus(target)}
           >
-            {busy === target ? 'Alterando…' : `Mover para ${statusLabel(target)}`}
+            {busy === target
+                ? 'Alterando…'
+                : target === 'washing'
+                  ? 'Iniciar lavagem'
+                  : target === 'waiting'
+                    ? 'Voltar para aguardando'
+                    : target === 'processing_error'
+                      ? 'Marcar erro'
+                      : statusLabel(target)}
           </Button>
         ))}
     </div>

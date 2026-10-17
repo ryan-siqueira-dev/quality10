@@ -9,7 +9,7 @@ function num(value: number | null): string {
 export function buildExecutiveSummary(report: DailyReport | PeriodReport): string {
   if (isDailyReport(report)) {
     const parts = [
-      `Em ${report.date}, a lavação recebeu ${report.received} veículos e concluiu ${report.completed} (${report.completedNoTimestamp} sem horário de conclusão registrado).`,
+      `Em ${report.date}, a lavação recebeu ${report.received} veículos e concluiu ${report.completed}.`,
       `Permaneceram pendentes ${report.pending} veículos do dia.`,
       `Das conclusões com horário, ${num(report.onTime)} ficaram no prazo e ${num(report.late)} atrasaram.`,
     ];
@@ -23,7 +23,7 @@ export function buildExecutiveSummary(report: DailyReport | PeriodReport): strin
   }
 
   const parts = [
-    `No período de ${report.start} a ${report.end}, foram recebidos ${report.totalReceived} veículos e concluídos ${report.totalCompleted} (${report.completedNoTimestamp} sem horário de conclusão registrado).`,
+    `No período de ${report.start} a ${report.end}, foram recebidos ${report.totalReceived} veículos e concluídos ${report.totalCompleted}.`,
     `A média foi de ${num(report.avgPerWorkedDay)} conclusões por dia trabalhado, considerando ${report.workedDays} dias úteis.`,
     `A pontualidade foi de ${report.punctualityRate === null ? 'não calculada (amostra insuficiente)' : `${report.punctualityRate}%`}, com ${num(report.onTime)} entregas no prazo e ${num(report.late)} atrasadas.`,
   ];

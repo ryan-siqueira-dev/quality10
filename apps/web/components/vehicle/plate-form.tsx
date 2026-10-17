@@ -52,21 +52,22 @@ export function PlateForm({ vehicleId, currentPlate }: PlateFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-wrap items-end gap-3">
+    <form onSubmit={handleSubmit} className="flex flex-col gap-2">
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="plate">Placa</Label>
+        <Label htmlFor="plate" className="sr-only">
+          Nova placa
+        </Label>
         <Input
           id="plate"
           value={plate}
           onChange={(event) => setPlate(event.target.value)}
           placeholder="ABC1D23"
-          className="w-40"
         />
       </div>
-      <Button type="submit" disabled={loading}>
+      <Button type="submit" size="sm" variant="outline" disabled={loading} className="self-start">
         {loading ? 'Salvando…' : 'Corrigir placa'}
       </Button>
-      {error ? <p className="w-full text-sm text-destructive">{error}</p> : null}
+      {error ? <p className="text-xs text-danger">{error}</p> : null}
     </form>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { importMessageKey } from '@quality10/shared/node';
+import { stableMessageKey } from '@quality10/shared/node';
 import {
   createSimulationTransport,
   processOutbox,
@@ -35,7 +35,7 @@ function countingTransport(
 describe('outbox em modo simulação', () => {
   it('marca sent, grava evento simulado e atualiza o veículo em sucesso', async () => {
     const db = seedDb();
-    const messageKey = importMessageKey({
+    const messageKey = stableMessageKey({
       senderName: 'João',
       senderId: null,
       ts: new Date('2026-10-16T13:02:00-03:00'),
@@ -54,7 +54,6 @@ describe('outbox em modo simulação', () => {
       mediaPath: null,
       quotedMessageKey: null,
       extractedDeliveryTime: null,
-      source: 'live',
 
     });
     const vehicleId = await db.insertVehicle({
@@ -67,8 +66,6 @@ describe('outbox em modo simulação', () => {
       employeeName: 'João',
       receivedAt: new Date('2026-10-16T13:02:00-03:00'),
       predictedDeliveryAt: new Date('2026-10-16T16:00:00-03:00'),
-      source: 'live',
-      historical: false,
 
       originalMessageKey: messageKey,
       ocrConfidence: null,
@@ -105,8 +102,6 @@ describe('outbox em modo simulação', () => {
       employeeName: 'Maria',
       receivedAt: new Date(),
       predictedDeliveryAt: null,
-      source: 'live',
-      historical: false,
 
       originalMessageKey: null,
       ocrConfidence: null,
@@ -171,7 +166,7 @@ describe('outbox em modo simulação', () => {
 
   it('reenvia sem citação quando a citação falha e registra quoted:false', async () => {
     const db = seedDb();
-    const messageKey = importMessageKey({
+    const messageKey = stableMessageKey({
       senderName: 'João',
       senderId: null,
       ts: new Date('2026-10-16T13:02:00-03:00'),
@@ -190,7 +185,6 @@ describe('outbox em modo simulação', () => {
       mediaPath: null,
       quotedMessageKey: null,
       extractedDeliveryTime: null,
-      source: 'live',
 
     });
     const outboxId = db.addOutboxItem({ idempotencyKey: 'ready_reply:6', quotedMessageKey: messageKey });

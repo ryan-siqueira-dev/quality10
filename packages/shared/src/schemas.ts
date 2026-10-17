@@ -4,7 +4,6 @@ import {
   JOB_STATUSES,
   JOB_TYPES,
   MESSAGE_KINDS,
-  MESSAGE_SOURCES,
   OUTBOX_STATUSES,
   PLATE_STATUSES,
   USER_ROLES,
@@ -14,7 +13,6 @@ import {
 
 export const vehicleStatusSchema = z.enum(VEHICLE_STATUSES);
 export const plateStatusSchema = z.enum(PLATE_STATUSES);
-export const messageSourceSchema = z.enum(MESSAGE_SOURCES);
 export const messageKindSchema = z.enum(MESSAGE_KINDS);
 export const outboxStatusSchema = z.enum(OUTBOX_STATUSES);
 export const jobTypeSchema = z.enum(JOB_TYPES);

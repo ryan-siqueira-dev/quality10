@@ -4,7 +4,6 @@ import {
   normalizeSenderName,
   type IncomingMessage,
   type MessageKind,
-  type MessageSource,
   type PlateStatus,
   type VehicleCandidate,
 } from '@quality10/shared';
@@ -23,7 +22,6 @@ export function photoObjectPath(messageKey: string): string {
 }
 
 export interface IngestContext {
-  source: MessageSource;
   messageId?: string | null;
   photoBuffer?: Buffer | null;
 }
@@ -35,8 +33,6 @@ export interface IngestOutcome {
 }
 
 export interface CandidateApplyContext {
-  source: MessageSource;
-  historical: boolean;
   whatsappSendStatus: string | null;
 }
 
@@ -146,8 +142,6 @@ export async function applyCandidates(
         employeeName: employee?.name ?? candidate.senderName,
         receivedAt: candidate.receivedAt,
         predictedDeliveryAt: candidate.predictedDeliveryAt,
-        source: ctx.source,
-        historical: ctx.historical,
         originalMessageKey: candidate.photoMessageKey,
         ocrConfidence: candidate.plateConfidence,
         whatsappSendStatus: ctx.whatsappSendStatus,
@@ -220,7 +214,6 @@ export async function ingestMessage(
     mediaPath,
     quotedMessageKey: message.quotedMessageKey,
     extractedDeliveryTime,
-    source: ctx.source,
   });
 
   if (!inserted) {
@@ -252,18 +245,13 @@ export async function ingestMessage(
     mediaPath,
     quotedMessageKey: message.quotedMessageKey,
     extractedDeliveryTime,
-    source: ctx.source,
   });
 
   const applied = await applyCandidates(
     db,
     relevant,
     rows,
-    {
-      source: ctx.source,
-      historical: ctx.source === 'import',
-      whatsappSendStatus: ctx.source === 'live' ? 'pending' : 'not_needed',
-    },
+    { whatsappSendStatus: 'pending' },
     logger,
   );
 

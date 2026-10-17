@@ -20,7 +20,6 @@ export interface ReportVehicle {
   predictedDeliveryAt: Date | null;
   completedAt: Date | null;
   washingStartedAt: Date | null;
-  historical: boolean;
 }
 
 export interface ReportSettings {
@@ -39,7 +38,6 @@ export interface DailyReport {
   date: string;
   received: number;
   completed: number;
-  completedNoTimestamp: number;
   pending: number;
   avgPerHour: number | null;
   onTime: number | null;
@@ -54,7 +52,6 @@ export interface PeriodReport {
   end: string;
   totalReceived: number;
   totalCompleted: number;
-  completedNoTimestamp: number;
   avgPerWorkedDay: number | null;
   workedDays: number;
   onTime: number | null;
@@ -156,16 +153,13 @@ export function buildDailyReport(
 
   const receivedList = vehicles.filter((v) => inRange(v.receivedAt, start, end));
   const completedList = vehicles.filter((v) => v.status === 'ready' && inRange(v.completedAt, start, end));
-  const completedNoTimestamp = vehicles.filter(
-    (v) => v.status === 'ready' && !v.completedAt && inRange(v.receivedAt, start, end),
-  );
   const pending = receivedList.filter((v) => v.status !== 'ready');
 
   const punctuality = punctualityOf(completedList);
   const washAvg = mean(washMinutesOf(completedList));
 
   const sampleWarnings: string[] = [];
-  const completedCount = completedList.length + completedNoTimestamp.length;
+  const completedCount = completedList.length;
   if (insufficientSample(completedCount)) {
     sampleWarnings.push('Amostra insuficiente de conclusões para médias e pontualidade.');
   }
@@ -179,7 +173,6 @@ export function buildDailyReport(
     date: dayKey(date, tz),
     received: receivedList.length,
     completed: completedList.length,
-    completedNoTimestamp: completedNoTimestamp.length,
     pending: pending.length,
     avgPerHour,
     onTime: punctuality.rate === null ? null : punctuality.onTime,
@@ -288,9 +281,6 @@ function buildPeriodReport(
   const completedList = vehicles.filter(
     (v) => v.status === 'ready' && inRange(v.completedAt, slice.start, slice.end),
   );
-  const completedNoTimestamp = vehicles.filter(
-    (v) => v.status === 'ready' && !v.completedAt && inRange(v.receivedAt, slice.start, slice.end),
-  );
   const previousCompleted = vehicles.filter(
     (v) => v.status === 'ready' && inRange(v.completedAt, slice.previousStart, slice.previousEnd),
   );
@@ -301,7 +291,7 @@ function buildPeriodReport(
   const washAvg = mean(washMinutesOf(completedList));
 
   const sampleWarnings: string[] = [];
-  if (insufficientSample(totalCompleted + completedNoTimestamp.length)) {
+  if (insufficientSample(totalCompleted)) {
     sampleWarnings.push('Amostra insuficiente de conclusões para médias e pontualidade.');
   }
 
@@ -311,7 +301,6 @@ function buildPeriodReport(
     end: dayKey(new Date(slice.end.getTime() - 60_000), tz),
     totalReceived: receivedList.length,
     totalCompleted,
-    completedNoTimestamp: completedNoTimestamp.length,
     avgPerWorkedDay:
       totalCompleted > 0 && workedDays > 0 ? round1(totalCompleted / workedDays) : null,
     workedDays,
@@ -389,7 +378,6 @@ export function reportToCsv(report: DailyReport | PeriodReport): string {
     lines.push(`data,${report.date}`);
     lines.push(`recebidos,${report.received}`);
     lines.push(`concluidos,${report.completed}`);
-    lines.push(`concluidos_sem_hora,${report.completedNoTimestamp}`);
     lines.push(`pendentes,${report.pending}`);
     lines.push(`media_por_hora,${report.avgPerHour ?? ''}`);
     lines.push(`no_prazo,${report.onTime ?? ''}`);
@@ -401,7 +389,6 @@ export function reportToCsv(report: DailyReport | PeriodReport): string {
     lines.push(`periodo,${report.start}..${report.end}`);
     lines.push(`recebidos,${report.totalReceived}`);
     lines.push(`concluidos,${report.totalCompleted}`);
-    lines.push(`concluidos_sem_hora,${report.completedNoTimestamp}`);
     lines.push(`media_por_dia_trabalhado,${report.avgPerWorkedDay ?? ''}`);
     lines.push(`dias_trabalhados,${report.workedDays}`);
     lines.push(`no_prazo,${report.onTime ?? ''}`);

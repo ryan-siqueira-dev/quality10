@@ -99,8 +99,6 @@ export function mapVehicle(row: VehicleRow): Vehicle {
     washingStartedAt: optionalDate(row.washing_started_at),
     completedAt: optionalDate(row.completed_at),
     status: row.status,
-    source: row.source,
-    historical: row.historical,
     originalMessageKey: row.original_message_key,
     ocrConfidence: optionalNumber(row.ocr_confidence),
     whatsappSendStatus: row.whatsapp_send_status,
@@ -125,7 +123,6 @@ export function mapWhatsAppMessage(row: WhatsAppMessageRow): WhatsAppMessage {
     mediaPath: row.media_path,
     quotedMessageKey: row.quoted_message_key,
     extractedDeliveryTime: optionalDate(row.extracted_delivery_time),
-    source: row.source,
     createdAt: requiredDate(row.created_at),
   };
 }

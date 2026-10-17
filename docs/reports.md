@@ -10,8 +10,6 @@ Todos os cálculos usam dados reais do banco, fuso `America/Sao_Paulo` (configur
 - **Concluído no período**: `status = 'ready'` **e** `completed_at` dentro do período. Um veículo
   nunca é contado duas vezes (uma linha = um veículo).
 
-- **Concluído sem horário** (`completedNoTimestamp`): veículos `ready` sem `completed_at`,
-  contados no dia do recebimento e reportados à parte para transparência.
 - **Pendente**: recebidos no período com `status ≠ 'ready'`.
 - **Período**: end-exclusive; dia = 00:00→24:00 local; semana = segunda→domingo; mês = 1º→fim do
   mês; semestre = jan–jun ou jul–dez.

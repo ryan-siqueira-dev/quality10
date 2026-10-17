@@ -3,12 +3,18 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ChevronDownIcon, LogOutIcon, UserIcon } from 'lucide-react';
+import {
+  CarFrontIcon,
+  ChevronDownIcon,
+  LogOutIcon,
+  MenuIcon,
+  UserIcon,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import type { ConnectionStatus, UserRole, WhatsAppMode } from '@quality10/shared';
 import { connectionStatusLabel, roleLabel, whatsappModeLabel } from '@/lib/format';
 import { createClient } from '@/lib/supabase/client';
-import { Badge } from '@/components/ui/badge';
+import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
 
 interface AppHeaderProps {
@@ -25,10 +31,18 @@ const NAV_ITEMS: { href: string; label: string; adminOnly?: boolean }[] = [
   { href: '/configuracoes', label: 'Configurações', adminOnly: true },
 ];
 
-function connectionVariant(status: ConnectionStatus): 'default' | 'secondary' | 'destructive' | 'outline' {
-  if (status === 'connected') return 'default';
-  if (status === 'error') return 'destructive';
-  return 'secondary';
+function connectionDot(status: ConnectionStatus): string {
+  if (status === 'connected') return 'bg-success';
+  if (status === 'connecting') return 'bg-attention';
+  if (status === 'error') return 'bg-danger';
+  return 'bg-neutral-emphasis';
+}
+
+function connectionText(status: ConnectionStatus): string {
+  if (status === 'connected') return 'text-success';
+  if (status === 'connecting') return 'text-attention';
+  if (status === 'error') return 'text-danger';
+  return 'text-fg-muted';
 }
 
 export function AppHeader({
@@ -41,6 +55,7 @@ export function AppHeader({
   const pathname = usePathname();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
   async function handleSignOut() {
@@ -61,70 +76,138 @@ export function AppHeader({
     }
   }
 
+  const visibleNav = NAV_ITEMS.filter((item) => !item.adminOnly || userRole === 'admin');
+
   return (
-    <header className="border-b bg-background">
-      <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-3">
-          <div>
-            <h1 className="text-lg font-semibold">Quality 10 — Gestão da Lavação</h1>
-            <p className="text-xs text-muted-foreground">
-              {businessName && businessName !== 'Quality 10' ? businessName : 'Operação do dia'}
-            </p>
+    <header className="sticky top-0 z-40 border-b border-border bg-header">
+      <div className="mx-auto flex h-16 max-w-[1280px] items-center gap-3 px-4 sm:px-6">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="md:hidden"
+          aria-label="Menu de navegação"
+          aria-expanded={navOpen}
+          onClick={() => setNavOpen((open) => !open)}
+        >
+          <MenuIcon />
+        </Button>
+
+        <Link href="/" className="flex items-center gap-2">
+          <span className="flex size-8 items-center justify-center rounded-md bg-success-emphasis text-white">
+            <CarFrontIcon className="size-5" />
+          </span>
+          <span className="text-base font-semibold text-fg-default">Quality 10</span>
+        </Link>
+
+        <nav className="ml-4 hidden items-center gap-1 md:flex" aria-label="Navegação principal">
+          {visibleNav.map((item) => {
+            const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? 'page' : undefined}
+                className={`relative rounded-md px-3 py-1.5 text-sm transition-colors ${
+                  active
+                    ? 'font-semibold text-fg-default after:absolute after:inset-x-3 after:-bottom-[13px] after:h-0.5 after:bg-accent-fg'
+                    : 'text-fg-muted hover:bg-canvas-subtle hover:text-fg-default'
+                }`}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="ml-auto flex items-center gap-2">
+          <div
+            className={`hidden items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs font-medium sm:flex ${connectionText(connectionStatus)}`}
+            title={`Estado do serviço de mensagens: ${connectionStatusLabel(connectionStatus)}`}
+          >
+            <span className={`size-2 rounded-full ${connectionDot(connectionStatus)}`} aria-hidden />
+            {connectionStatusLabel(connectionStatus)}
+            {whatsappMode === 'simulation' ? (
+              <span className="rounded-full border border-border px-1.5 text-fg-muted">
+                {whatsappModeLabel(whatsappMode)}
+              </span>
+            ) : null}
           </div>
-          <Badge variant={connectionVariant(connectionStatus)}>
-            WhatsApp: {connectionStatusLabel(connectionStatus)}
-            {whatsappMode === 'simulation' ? ` · ${whatsappModeLabel(whatsappMode)}` : ''}
-          </Badge>
-        </div>
-        <div className="flex items-center gap-2">
-          <nav className="flex flex-wrap items-center gap-1">
-            {NAV_ITEMS.filter((item) => !item.adminOnly || userRole === 'admin').map((item) => {
-              const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`rounded-md px-3 py-1.5 text-sm transition-colors ${
-                    active
-                      ? 'bg-primary text-primary-foreground'
-                      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
+
+          <ThemeToggle />
+
           <div className="relative">
             <Button
-              variant="outline"
+              variant="ghost"
               size="sm"
+              className="gap-1.5"
               onClick={() => setMenuOpen((open) => !open)}
               aria-expanded={menuOpen}
+              aria-haspopup="menu"
             >
-              <UserIcon />
-              <span className="max-w-32 truncate">{userEmail}</span>
-              <ChevronDownIcon />
+              <span className="flex size-6 items-center justify-center rounded-full bg-done text-xs font-semibold text-white">
+                {userEmail.slice(0, 1).toUpperCase()}
+              </span>
+              <ChevronDownIcon className="size-3.5" />
             </Button>
             {menuOpen ? (
-              <div className="absolute end-0 z-50 mt-1 w-56 rounded-md border bg-popover p-2 shadow-md">
-                <p className="truncate px-2 py-1 text-sm font-medium">{userEmail}</p>
-                <p className="px-2 pb-2 text-xs text-muted-foreground">{roleLabel(userRole)}</p>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="w-full justify-start"
-                  disabled={signingOut}
-                  onClick={handleSignOut}
-                >
-                  <LogOutIcon />
-                  {signingOut ? 'Saindo…' : 'Sair'}
-                </Button>
+              <div
+                role="menu"
+                className="absolute end-0 z-50 mt-2 w-64 overflow-hidden rounded-md border border-border bg-popover shadow-[var(--shadow-overlay)]"
+              >
+                <div className="border-b border-border px-4 py-3">
+                  <p className="truncate text-sm font-semibold text-fg-default">{userEmail}</p>
+                  <p className="flex items-center gap-1 text-xs text-fg-muted">
+                    <UserIcon className="size-3" />
+                    {roleLabel(userRole)}
+                    {businessName && businessName !== 'Quality 10' ? ` · ${businessName}` : ''}
+                  </p>
+                </div>
+                <div className="p-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="w-full justify-start"
+                    disabled={signingOut}
+                    onClick={handleSignOut}
+                  >
+                    <LogOutIcon />
+                    {signingOut ? 'Saindo…' : 'Sair'}
+                  </Button>
+                </div>
               </div>
             ) : null}
           </div>
         </div>
       </div>
+
+      {navOpen ? (
+        <nav className="border-t border-border bg-header px-4 py-2 md:hidden" aria-label="Navegação móvel">
+          <div className="flex items-center gap-1.5 py-2 sm:hidden">
+            <span className={`size-2 rounded-full ${connectionDot(connectionStatus)}`} aria-hidden />
+            <span className={`text-xs font-medium ${connectionText(connectionStatus)}`}>
+              WhatsApp: {connectionStatusLabel(connectionStatus)}
+              {whatsappMode === 'simulation' ? ` · ${whatsappModeLabel(whatsappMode)}` : ''}
+            </span>
+          </div>
+          {visibleNav.map((item) => {
+            const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => setNavOpen(false)}
+                className={`block rounded-md px-3 py-2 text-sm ${
+                  active
+                    ? 'bg-canvas-subtle font-semibold text-fg-default'
+                    : 'text-fg-muted hover:bg-canvas-subtle hover:text-fg-default'
+                }`}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+      ) : null}
     </header>
   );
 }

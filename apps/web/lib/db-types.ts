@@ -55,8 +55,6 @@ export interface VehicleRow {
   washing_started_at: string | null;
   completed_at: string | null;
   status: 'waiting' | 'washing' | 'ready' | 'processing_error';
-  source: 'live' | 'import';
-  historical: boolean;
   original_message_key: string | null;
   ocr_confidence: Numeric | null;
   whatsapp_send_status: string | null;
@@ -79,7 +77,6 @@ export interface WhatsAppMessageRow {
   media_path: string | null;
   quoted_message_key: string | null;
   extracted_delivery_time: string | null;
-  source: 'live' | 'import';
   created_at: string;
 }
 

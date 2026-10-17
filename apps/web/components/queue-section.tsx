@@ -1,46 +1,37 @@
 import Link from 'next/link';
-import type { BusinessSettings, QueueFilterInput, Vehicle } from '@quality10/shared';
-import { formatPlate } from '@/lib/shared';
+import { InboxIcon } from 'lucide-react';
+import type { BusinessSettings, QueueFilterInput } from '@quality10/shared';
+import { dayKey, formatPlate } from '@/lib/shared';
 import { createClient } from '@/lib/supabase/server';
 import type { VehicleRow } from '@/lib/db-types';
 import { mapVehicle } from '@/lib/mappers';
 import {
   deliveryTone,
   formatDateTime,
+  formatTime,
   plateStatusLabel,
-  statusLabel,
   waitLabel,
+  type DeliveryTone,
 } from '@/lib/format';
 import { dateRangeToIso, hasActiveFilters } from '@/lib/queue';
 import { Badge } from '@/components/ui/badge';
 import { QueueActions } from '@/components/queue-actions';
 import { QueueError } from '@/components/queue-error';
+import { StatusDot } from '@/components/status-dot';
 
 interface QueueSectionProps {
   filters: QueueFilterInput;
   settings: BusinessSettings;
 }
 
-function toneClasses(tone: 'late' | 'soon' | 'ok' | 'none'): string {
-  if (tone === 'late') return 'border-destructive/50 bg-destructive/10';
-  if (tone === 'soon') return 'border-amber-500/50 bg-amber-500/10';
-  return '';
-}
-
-function toneText(tone: 'late' | 'soon' | 'ok' | 'none'): string {
-  if (tone === 'late') return 'text-destructive font-semibold';
-  if (tone === 'soon') return 'text-amber-700 font-medium';
-  return 'text-muted-foreground';
-}
-
-function statusVariant(status: Vehicle['status']): 'default' | 'secondary' | 'destructive' | 'outline' {
-  if (status === 'ready') return 'default';
-  if (status === 'processing_error') return 'destructive';
-  if (status === 'washing') return 'secondary';
-  return 'outline';
+function toneText(tone: DeliveryTone): string {
+  if (tone === 'late') return 'text-danger font-semibold';
+  if (tone === 'soon') return 'text-attention font-medium';
+  return 'text-fg-muted';
 }
 
 export async function QueueSection({ filters, settings }: QueueSectionProps) {
+  const todayKey = dayKey(new Date(), settings.timezone);
   const supabase = await createClient();
   const now = new Date();
   const range = dateRangeToIso(filters.dateFrom, filters.dateTo, settings.timezone);
@@ -64,16 +55,31 @@ export async function QueueSection({ filters, settings }: QueueSectionProps) {
   const rows = (data ?? []).map(mapVehicle);
   if (rows.length === 0) {
     return (
-      <div className="rounded-lg border bg-card p-6 text-center">
-        <p className="text-muted-foreground">Nenhum veículo encontrado com os filtros atuais.</p>
+      <div className="rounded-md border border-border bg-card px-6 py-12 text-center shadow-[var(--shadow-resting)]">
+        <InboxIcon className="mx-auto size-8 text-fg-subtle" aria-hidden />
         {hasActiveFilters(filters) ? (
-          <Link
-            href="/"
-            className="mt-3 inline-flex items-center gap-1 text-sm text-primary underline-offset-4 hover:underline"
-          >
-            Limpar filtros
-          </Link>
-        ) : null}
+          <>
+            <p className="mt-3 text-sm font-semibold text-fg-default">
+              Nenhum veículo encontrado com os filtros atuais.
+            </p>
+            <p className="mt-1 text-sm text-fg-muted">
+              Ajuste ou limpe os filtros para ver mais resultados.
+            </p>
+            <Link
+              href="/"
+              className="mt-3 inline-flex items-center gap-1 text-sm text-accent-fg underline-offset-4 hover:underline"
+            >
+              Limpar filtros
+            </Link>
+          </>
+        ) : (
+          <>
+            <p className="mt-3 text-sm font-semibold text-fg-default">Nenhum veículo na fila.</p>
+            <p className="mt-1 text-sm text-fg-muted">
+              Os veículos recebidos pelo WhatsApp aparecem aqui automaticamente.
+            </p>
+          </>
+        )}
       </div>
     );
   }
@@ -93,7 +99,7 @@ export async function QueueSection({ filters, settings }: QueueSectionProps) {
   }
 
   return (
-    <ul className="flex flex-col gap-3">
+    <ul className="overflow-hidden rounded-md border border-border bg-card shadow-[var(--shadow-resting)]">
       {rows.map((vehicle) => {
         const tone = deliveryTone(
           vehicle.predictedDeliveryAt,
@@ -102,9 +108,8 @@ export async function QueueSection({ filters, settings }: QueueSectionProps) {
           settings.deliveryWarningMinutes,
         );
         const photoUrl = vehicle.photoPath ? signedUrls.get(vehicle.photoPath) : undefined;
-        const waitMinutes = vehicle.status === 'ready'
-          ? null
-          : (now.getTime() - vehicle.receivedAt.getTime()) / 60_000;
+        const waitMinutes =
+          vehicle.status === 'ready' ? null : (now.getTime() - vehicle.receivedAt.getTime()) / 60_000;
         const lateMinutes =
           tone === 'late' && vehicle.predictedDeliveryAt
             ? (now.getTime() - vehicle.predictedDeliveryAt.getTime()) / 60_000
@@ -113,52 +118,63 @@ export async function QueueSection({ filters, settings }: QueueSectionProps) {
         return (
           <li
             key={vehicle.id}
-            className={`flex flex-wrap items-center gap-3 rounded-lg border bg-card p-3 ${toneClasses(tone)}`}
+            className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3 transition-colors last:border-b-0 hover:bg-canvas-subtle"
           >
+            <StatusDot status={vehicle.status} />
             {photoUrl ? (
               <img
                 src={photoUrl}
                 alt={vehicle.plate ? `Placa ${formatPlate(vehicle.plate)}` : 'Foto do veículo'}
-                className="size-14 rounded-md border object-cover"
+                className="size-10 shrink-0 rounded-md border border-border object-cover"
               />
-            ) : (
-              <div className="flex size-14 items-center justify-center rounded-md border bg-muted text-[10px] text-muted-foreground">
-                Sem foto
-              </div>
-            )}
-
-            <div className="min-w-40 flex-1">
+            ) : null}
+            <div className="flex min-w-40 flex-1 flex-col gap-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold">
+                <Link
+                  href={`/veiculos/${vehicle.id}`}
+                  className="text-sm font-semibold text-fg-default transition-colors hover:text-accent-fg hover:underline"
+                >
                   {vehicle.plate ? formatPlate(vehicle.plate) : 'Placa não identificada'}
-                </span>
-                <Badge variant={statusVariant(vehicle.status)}>{statusLabel(vehicle.status)}</Badge>
-                {vehicle.needsReview ? (
-                  <Badge variant="outline">{plateStatusLabel(vehicle.plateStatus)}</Badge>
+                </Link>
+                {vehicle.notes ? (
+                  <span className="max-w-64 truncate text-sm text-fg-muted">— {vehicle.notes}</span>
                 ) : null}
+                {vehicle.employeeName ? (
+                  <Badge variant="neutral">{vehicle.employeeName}</Badge>
+                ) : null}
+                {tone === 'late' ? <Badge variant="destructive">Atraso</Badge> : null}
+                {vehicle.needsReview ? <Badge variant="attention">Revisão pendente</Badge> : null}
               </div>
-              <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                <span>Funcionário: {vehicle.employeeName ?? '—'}</span>
-                <span>Recebido: {formatDateTime(vehicle.receivedAt, settings.timezone)}</span>
-                <span className={toneText(tone)}>
-                  Previsão: {formatDateTime(vehicle.predictedDeliveryAt, settings.timezone)}
+              <div className="flex flex-wrap items-center text-xs text-fg-muted [&>span+span]:before:mx-2 [&>span+span]:before:text-fg-subtle [&>span+span]:before:content-['·']">
+                <span>
+                  Recebido{' '}
+                  {dayKey(vehicle.receivedAt, settings.timezone) === todayKey
+                    ? formatTime(vehicle.receivedAt, settings.timezone)
+                    : formatDateTime(vehicle.receivedAt, settings.timezone)}
                 </span>
-                {waitMinutes !== null ? <span>Espera: {waitLabel(vehicle.receivedAt, now)}</span> : null}
+                <span className={toneText(tone)}>
+                  Entrega prevista{' '}
+                  {vehicle.predictedDeliveryAt &&
+                    dayKey(vehicle.predictedDeliveryAt, settings.timezone) === todayKey
+                    ? formatTime(vehicle.predictedDeliveryAt, settings.timezone)
+                    : formatDateTime(vehicle.predictedDeliveryAt, settings.timezone)}
+                </span>
+                {waitMinutes !== null ? (
+                  <span>Espera há {waitLabel(vehicle.receivedAt, now)}</span>
+                ) : null}
                 {lateMinutes !== null ? (
-                  <span className="font-semibold text-destructive">
+                  <span className="font-semibold text-danger">
                     Atrasado {Math.round(lateMinutes)}min
                   </span>
                 ) : null}
+                {vehicle.needsReview ? (
+                  <span>Placa: {plateStatusLabel(vehicle.plateStatus)}</span>
+                ) : null}
               </div>
             </div>
-
-            <Link
-              href={`/veiculos/${vehicle.id}`}
-              className="text-sm text-primary underline-offset-4 hover:underline"
-            >
-              Detalhes
-            </Link>
-            <QueueActions vehicleId={vehicle.id} status={vehicle.status} />
+            <div className="ms-auto">
+              <QueueActions vehicleId={vehicle.id} status={vehicle.status} />
+            </div>
           </li>
         );
       })}

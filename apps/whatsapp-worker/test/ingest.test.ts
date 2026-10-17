@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { IncomingMessage } from '@quality10/shared';
-import { importMessageKey } from '@quality10/shared/node';
+import { stableMessageKey } from '@quality10/shared/node';
 import { ingestMessage } from '../src/ingest.js';
 import { MemoryDb } from './helpers/memory-db.js';
 import { silentLogger } from './helpers/logger.js';
@@ -15,7 +15,7 @@ function buildMessage(options: {
   mediaName?: string | null;
 }): IncomingMessage {
   return {
-    messageKey: importMessageKey({
+    messageKey: stableMessageKey({
       senderName: options.senderName,
       senderId: null,
       ts: options.ts,
@@ -44,8 +44,8 @@ describe('ingestão de mensagens', () => {
       mediaName: 'IMG-1.jpg',
     });
 
-    const first = await ingestMessage(db, message, { source: 'live' }, silentLogger);
-    const second = await ingestMessage(db, message, { source: 'live' }, silentLogger);
+    const first = await ingestMessage(db, message, {}, silentLogger);
+    const second = await ingestMessage(db, message, {}, silentLogger);
 
     expect(first.inserted).toBe(true);
     expect(second.inserted).toBe(false);
@@ -64,7 +64,7 @@ describe('ingestão de mensagens', () => {
       mediaName: 'IMG-1.jpg',
     });
 
-    const outcome = await ingestMessage(db, message, { source: 'live' }, silentLogger);
+    const outcome = await ingestMessage(db, message, {}, silentLogger);
 
     expect(outcome.vehicleIds).toHaveLength(1);
     const vehicle = db.vehicles.get(outcome.vehicleIds[0] as string);
@@ -73,7 +73,6 @@ describe('ingestão de mensagens', () => {
     );
     expect(vehicle?.needsReview).toBe(false);
     expect(vehicle?.whatsappSendStatus).toBe('pending');
-    expect(vehicle?.historical).toBe(false);
     expect(vehicle?.originalMessageKey).toBe(message.messageKey);
   });
 
@@ -86,7 +85,7 @@ describe('ingestão de mensagens', () => {
       body: 'foto do carro',
       mediaName: 'IMG-2.jpg',
     });
-    const photoOutcome = await ingestMessage(db, photo, { source: 'live' }, silentLogger);
+    const photoOutcome = await ingestMessage(db, photo, {}, silentLogger);
     const vehicleId = photoOutcome.vehicleIds[0] as string;
     expect(db.vehicles.get(vehicleId)?.needsReview).toBe(true);
     expect(db.vehicles.get(vehicleId)?.predictedDeliveryAt).toBeNull();
@@ -97,7 +96,7 @@ describe('ingestão de mensagens', () => {
       kind: 'text',
       body: 'entrega 17h30',
     });
-    const textOutcome = await ingestMessage(db, text, { source: 'live' }, silentLogger);
+    const textOutcome = await ingestMessage(db, text, {}, silentLogger);
 
     expect(textOutcome.vehicleIds).toEqual([vehicleId]);
     expect(db.vehicles.size).toBe(1);
@@ -119,7 +118,7 @@ describe('ingestão de mensagens', () => {
       body: 'entrega 18h ou 19h',
       mediaName: 'IMG-3.jpg',
     });
-    const outcome = await ingestMessage(db, photo, { source: 'live' }, silentLogger);
+    const outcome = await ingestMessage(db, photo, {}, silentLogger);
 
     const vehicle = db.vehicles.get(outcome.vehicleIds[0] as string);
     expect(vehicle?.predictedDeliveryAt?.toISOString()).toBe(
@@ -140,7 +139,7 @@ describe('ingestão de mensagens', () => {
       mediaName: 'IMG-4.jpg',
     });
 
-    const outcome = await ingestMessage(db, message, { source: 'live' }, silentLogger);
+    const outcome = await ingestMessage(db, message, {}, silentLogger);
     const vehicle = db.vehicles.get(outcome.vehicleIds[0] as string);
     expect(vehicle?.employeeId).toBeNull();
     expect(vehicle?.employeeName).toBe('João');
@@ -153,7 +152,7 @@ describe('ingestão de mensagens', () => {
       body: 'entrega 16h',
       mediaName: 'IMG-5.jpg',
     });
-    const outcome2 = await ingestMessage(db, message2, { source: 'live' }, silentLogger);
+    const outcome2 = await ingestMessage(db, message2, {}, silentLogger);
     const vehicle2 = db.vehicles.get(outcome2.vehicleIds[0] as string);
     expect(vehicle2?.employeeId).toBe('emp-2');
     expect(vehicle2?.employeeName).toBe('joão');
@@ -168,7 +167,7 @@ describe('ingestão de mensagens', () => {
       body: 'entrega 16h',
       mediaName: 'IMG-6.jpg',
     });
-    await ingestMessage(db, withoutPlate, { source: 'live' }, silentLogger);
+    await ingestMessage(db, withoutPlate, {}, silentLogger);
     expect(db.jobs.size).toBe(1);
     const job = [...db.jobs.values()][0];
     expect(job?.type).toBe('ocr');
@@ -185,7 +184,7 @@ describe('ingestão de mensagens', () => {
       plateHint: 'ABC1D23',
       ocrConfidence: 0.9,
     };
-    const outcome = await ingestMessage(db, withPlate, { source: 'live' }, silentLogger);
+    const outcome = await ingestMessage(db, withPlate, {}, silentLogger);
     const vehicle = db.vehicles.get(outcome.vehicleIds[0] as string);
     expect(vehicle?.plate).toBe('ABC1D23');
     expect(vehicle?.plateStatus).toBe('ocr');
