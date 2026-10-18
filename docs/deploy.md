@@ -6,7 +6,7 @@
 - **Banco/Auth/Storage:** projeto Supabase Free na região `us-east-1`; migrations versionadas em
   `supabase/migrations`.
 - **Worker:** VM OCI Always Free `VM.Standard.E2.1.Micro` em `sa-saopaulo-1`; Node.js e OCR interno.
-  O serviço systemd inicia o worker às 08:00 e o encerra às 19:00, de segunda a sexta, no fuso
+  O serviço systemd inicia o worker às 07:00 e o encerra às 19:00, de segunda a sexta, no fuso
   `America/Sao_Paulo`.
 
 ## Web — Vercel
@@ -64,15 +64,15 @@ Valores iniciais do worker:
 
 - `SUPABASE_URL`
 - `SUPABASE_SECRET_KEY` — chave de servidor Supabase `sb_secret_...`.
-- `WHATSAPP_MODE=simulation`
-- `WHATSAPP_ALLOW_REAL_SEND=false`
+- `WHATSAPP_MODE=real`
+- `WHATSAPP_ALLOW_REAL_SEND=true`
 - `SIMULATOR_ENABLED=false`
 - `OCR_MODE=internal`
 - `WHATSAPP_AUTH_DIR=/var/lib/quality10/wa-auth`
 - `POLL_INTERVAL_MS=5000`
 
 Unidades systemd e janela de operação versionadas em `apps/whatsapp-worker/deploy/`. O worker aguarda
-o horário de abertura no fuso `America/Sao_Paulo`; um timer inicia o serviço às 08:00 e outro o encerra
+o horário de abertura no fuso `America/Sao_Paulo`; um timer inicia o serviço às 07:00 e outro o encerra
 às 19:00, de segunda a sexta. Para inspecionar durante o expediente:
 
 ```bash
