@@ -1,4 +1,4 @@
-import { createWorker, type Worker } from 'tesseract.js';
+import { createWorker, PSM, type Worker } from 'tesseract.js';
 import { findPlateMatch, normalizeOcrText, type PlateMatch } from '../plate-interpret.js';
 import { preprocessCandidates } from './preprocess.js';
 import type { PlateFormat } from '../types.js';
@@ -32,6 +32,7 @@ export interface OcrEngine {
 interface TesseractWordLike {
   text?: string;
   confidence?: number;
+  symbols?: Array<{ confidence?: number }>;
 }
 
 interface TesseractLineLike {
@@ -55,7 +56,22 @@ export function collectOcrWords(
       for (const line of paragraph.lines ?? []) {
         for (const word of line.words ?? []) {
           if (typeof word.text === 'string' && word.text.length > 0) {
-            words.push({ text: word.text, confidence: (word.confidence ?? 0) / 100 });
+            const wordConfidence = (word.confidence ?? 0) / 100;
+            const symbolConfidences = (word.symbols ?? [])
+              .map((symbol) => symbol.confidence)
+              .filter((confidence): confidence is number => typeof confidence === 'number');
+            const symbolConfidence =
+              symbolConfidences.length > 0
+                ? symbolConfidences.reduce((sum, confidence) => sum + confidence, 0) /
+                  symbolConfidences.length /
+                  100
+                : 0;
+            // O Tesseract pode reportar word/page confidence=0 embora os símbolos
+            // individuais estejam confiantes (observado em placas inclinadas).
+            words.push({
+              text: word.text,
+              confidence: wordConfidence > 0 ? wordConfidence : symbolConfidence,
+            });
           }
         }
       }
@@ -89,7 +105,10 @@ export function scorePlateMatch(
     overlapping.length > 0
       ? overlapping.reduce((sum, word) => sum + word.confidence, 0) / overlapping.length
       : fallbackConfidence;
-  const formatWeight = match.format === 'mercosul' ? 1 : 0.98;
+  // Sem correções (fixes=0), um crop limpo de placa antiga/mercósul não deve ser
+  // penalizado por formato — o desconto de 2% só quebra o limite de aceite (0.75)
+  // sem benefício real. Mantemos o formato como desempate apenas quando há fixes.
+  const formatWeight = match.fixes === 0 ? 1 : match.format === 'mercosul' ? 1 : 0.98;
   const penalty = 1 - 0.1 * match.fixes;
   const score = base * formatWeight * penalty;
   return Math.max(0, Math.min(1, score));
@@ -124,6 +143,20 @@ export class TesseractOcrEngine implements OcrEngine {
       let confidence = 0;
       let words: OcrWord[] = [];
       try {
+        // Cortes-ancla e regiões de placa são uma única linha/caractere;
+        // PSM 7 evita que o Tesseract tente segmentá-las como página inteira.
+        const isBluePlateCrop = candidate.label.startsWith('blueplate_');
+        const isPlateCrop =
+          isBluePlateCrop ||
+          candidate.label.startsWith('anchor_') ||
+          candidate.label.startsWith('plate_');
+        await worker.setParameters({
+          tessedit_pageseg_mode: isBluePlateCrop
+            ? PSM.SINGLE_BLOCK
+            : isPlateCrop
+              ? PSM.SINGLE_LINE
+              : PSM.AUTO,
+        });
         const { data } = await worker.recognize(candidate.buffer, {}, { text: true, blocks: true });
         text = data.text ?? '';
         confidence = (data.confidence ?? 0) / 100;
@@ -131,7 +164,11 @@ export class TesseractOcrEngine implements OcrEngine {
       } catch {
         continue;
       }
-      results.push({ text, confidence, label: candidate.label });
+      const candidateConfidence =
+        confidence > 0 || words.length === 0
+          ? confidence
+          : words.reduce((sum, word) => sum + word.confidence, 0) / words.length;
+      results.push({ text, confidence: candidateConfidence, label: candidate.label });
       if (text.trim().length > 0 && text.trim().length > bestRaw.trim().length) {
         bestRaw = text;
       }

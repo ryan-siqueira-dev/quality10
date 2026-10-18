@@ -1,0 +1,26 @@
+[Unit]
+Description=Quality10 WhatsApp and outbox worker
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=opc
+Group=opc
+WorkingDirectory=/opt/quality10
+EnvironmentFile=/etc/quality10/worker.env
+Environment=HOME=/home/opc
+ExecStart=/usr/bin/bash /opt/quality10/apps/whatsapp-worker/deploy/run-in-business-hours.sh
+Restart=on-failure
+RestartSec=10
+KillSignal=SIGTERM
+TimeoutStopSec=45
+UMask=0077
+LimitNOFILE=65536
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/var/lib/quality10
+
+[Install]
+WantedBy=multi-user.target

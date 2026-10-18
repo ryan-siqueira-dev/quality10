@@ -23,23 +23,27 @@ API_URL="$(get API_URL)"
 if [ -z "$API_URL" ]; then
   API_URL="$(get SUPABASE_URL)"
 fi
+PUBLISHABLE_KEY="$(get PUBLISHABLE_KEY)"
+SECRET_KEY="$(get SECRET_KEY)"
 ANON_KEY="$(get ANON_KEY)"
 SERVICE_ROLE_KEY="$(get SERVICE_ROLE_KEY)"
+WEB_KEY="${PUBLISHABLE_KEY:-$ANON_KEY}"
+WORKER_KEY="${SECRET_KEY:-$SERVICE_ROLE_KEY}"
 
-if [ -z "$API_URL" ] || [ -z "$ANON_KEY" ] || [ -z "$SERVICE_ROLE_KEY" ]; then
-  echo "Não consegui ler API_URL/ANON_KEY/SERVICE_ROLE_KEY de 'supabase status -o env'." >&2
+if [ -z "$API_URL" ] || [ -z "$WEB_KEY" ] || [ -z "$WORKER_KEY" ]; then
+  echo "Não consegui ler API_URL/PUBLISHABLE_KEY/SECRET_KEY de 'supabase status -o env'." >&2
   printf '%s\n' "$status" >&2
   exit 1
 fi
 
 cat > apps/web/.env.local <<EOF
 NEXT_PUBLIC_SUPABASE_URL=$API_URL
-NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$WEB_KEY
 EOF
 
 cat > apps/whatsapp-worker/.env <<EOF
 SUPABASE_URL=$API_URL
-SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY
+SUPABASE_SECRET_KEY=$WORKER_KEY
 WHATSAPP_MODE=simulation
 WHATSAPP_ALLOW_REAL_SEND=false
 WHATSAPP_GROUP_JID=

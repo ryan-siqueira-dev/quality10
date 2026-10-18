@@ -1,0 +1,10 @@
+[Unit]
+Description=Start the Quality10 worker at 08:00 on weekdays
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 08:00:00
+Persistent=false
+Unit=quality10-worker-start.service
+
+[Install]
+WantedBy=timers.target

@@ -16,11 +16,11 @@ Nada aqui contorna controles de segurança da plataforma.
 
 ## Modos de operação
 
-| Modo | `WHATSAPP_MODE` | `WHATSAPP_ALLOW_REAL_SEND` | Comportamento |
-| --- | --- | --- | --- |
-| Simulação (padrão) | `simulation` | `false` | Sem conexão. Envios são registrados como `simulated:true` no outbox/eventos. Nada sai para o WhatsApp. |
-| Real somente leitura | `real` | `false` | Conecta e lê o grupo; **não envia** (outbox fica em `failed` com erro explícito `send_disabled`). |
-| Real completo | `real` | `true` | Lê e envia `Pronto` citando a mensagem original. |
+| Modo                 | `WHATSAPP_MODE` | `WHATSAPP_ALLOW_REAL_SEND` | Comportamento                                                                                          |
+| -------------------- | --------------- | -------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Simulação (padrão)   | `simulation`    | `false`                    | Sem conexão. Envios são registrados como `simulated:true` no outbox/eventos. Nada sai para o WhatsApp. |
+| Real somente leitura | `real`          | `false`                    | Conecta e lê o grupo; **não envia** (outbox fica em `failed` com erro explícito `send_disabled`).      |
+| Real completo        | `real`          | `true`                     | Lê e envia `Pronto` citando a mensagem original.                                                       |
 
 A trava é dupla: envio real só ocorre com **as duas** variáveis ativas.
 
@@ -49,13 +49,13 @@ Configurações) ou para `WHATSAPP_GROUP_JID`.
 
 ## Diagnóstico de desconexões
 
-| Sintoma | Causa provável | Ação |
-| --- | --- | --- |
-| `status=disconnected` após restart | sessão não persistida | configurar volume em `WHATSAPP_AUTH_DIR` |
-| Loop de reconexão | rede instável / WhatsApp reiniciando | worker aplica backoff exponencial (cap 60s); observe logs |
-| `status=error` + `logged_out` | sessão revogada (logout em outro aparelho, ban) | limpar `WHATSAPP_AUTH_DIR`, novo QR, revisar riscos |
-| Mensagens do grupo não chegam | JID errado ou conta fora do grupo | conferir `whatsapp_messages.chat_jid` e membership |
-| Envio falha com `send_disabled` | `WHATSAPP_ALLOW_REAL_SEND=false` | esperado; ativar só após validação |
+| Sintoma                            | Causa provável                                  | Ação                                                      |
+| ---------------------------------- | ----------------------------------------------- | --------------------------------------------------------- |
+| `status=disconnected` após restart | sessão não persistida                           | configurar volume em `WHATSAPP_AUTH_DIR`                  |
+| Loop de reconexão                  | rede instável / WhatsApp reiniciando            | worker aplica backoff exponencial (cap 60s); observe logs |
+| `status=error` + `logged_out`      | sessão revogada (logout em outro aparelho, ban) | limpar `WHATSAPP_AUTH_DIR`, novo QR, revisar riscos       |
+| Mensagens do grupo não chegam      | JID errado ou conta fora do grupo               | conferir `whatsapp_messages.chat_jid` e membership        |
+| Envio falha com `send_disabled`    | `WHATSAPP_ALLOW_REAL_SEND=false`                | esperado; ativar só após validação                        |
 
 ## Simulador (desenvolvimento e demonstração)
 
@@ -101,3 +101,8 @@ Não é dado fictício de métrica: é o caminho de ingestão operando sem trans
 - Opcionalmente exija header `x-simulator-token` via `SIMULATOR_TOKEN` (recomendado fora do dev
   local). Binds apenas em `127.0.0.1`.
 - Em produção: `SIMULATOR_ENABLED=false`.
+
+O worker oferece `GET /health` em um servidor independente do simulador. Em Railway, configure
+`HEALTH_HOST=0.0.0.0`, `HEALTH_PORT` e o healthcheck do serviço; mantenha a porta disponível apenas
+para o healthcheck da plataforma/rede privada. É um liveness check do processo, não uma verificação
+de conectividade com o Supabase.

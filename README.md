@@ -32,7 +32,7 @@ docs/                   Documentação (deploy, WhatsApp, OCR, relatórios, segu
 ## Pré-requisitos
 
 - Node.js ≥ 22
-- npm ≥ 11
+- npm 11.19.0 (fixado em `package.json`)
 - Docker (para o Supabase local) **ou** um projeto Supabase hospedado
 - Tesseract 5.x (opcional; o OCR padrão usa tesseract.js/WASM e não exige binário do sistema)
 
@@ -86,20 +86,20 @@ curl -s localhost:8788/simulate/incoming -H 'content-type: application/json' -d 
 
 ## Comandos
 
-| Comando | Descrição |
-| --- | --- |
-| `npm run build` | Build de todos os workspaces |
-| `npm run typecheck` | Verificação de tipos (TS estrito) |
-| `npm run lint` | ESLint |
-| `npm run test` | Testes (Vitest) — nenhum teste envia mensagens reais |
-| `npm run dev:web` / `dev:worker` / `dev:ocr` | Desenvolvimento por app |
+| Comando                                      | Descrição                                            |
+| -------------------------------------------- | ---------------------------------------------------- |
+| `npm run build`                              | Build de todos os workspaces                         |
+| `npm run typecheck`                          | Verificação de tipos (TS estrito)                    |
+| `npm run lint`                               | ESLint                                               |
+| `npm run test`                               | Testes (Vitest) — nenhum teste envia mensagens reais |
+| `npm run dev:web` / `dev:worker` / `dev:ocr` | Desenvolvimento por app                              |
 
 ## Variáveis de ambiente
 
 Consulte `.env.example` na raiz e os `.env.example` de cada app. Resumo:
 
-- **Web**: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (somente servidor, opcional)
-- **Worker**: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `WHATSAPP_MODE`, `WHATSAPP_ALLOW_REAL_SEND`, `WHATSAPP_GROUP_JID`, `WHATSAPP_AUTH_DIR`, `OCR_MODE`, `OCR_SERVICE_URL`, `SIMULATOR_ENABLED`, `SIMULATOR_PORT`, `POLL_INTERVAL_MS`
+- **Web**: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+- **Worker**: `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `WHATSAPP_MODE`, `WHATSAPP_ALLOW_REAL_SEND`, `WHATSAPP_GROUP_JID`, `WHATSAPP_AUTH_DIR`, `OCR_MODE`, `OCR_SERVICE_URL`, `SIMULATOR_ENABLED`, `SIMULATOR_PORT`, `HEALTH_HOST`, `HEALTH_PORT`, `POLL_INTERVAL_MS`
 - **OCR**: `OCR_PORT`, `OCR_HOST`, `OCR_ENGINE`, `OCR_MAX_BYTES`
 
 Nunca commite valores reais. `.env` está no `.gitignore`.
@@ -112,6 +112,11 @@ Nunca commite valores reais. `.env` está no `.gitignore`.
 - [docs/ocr.md](docs/ocr.md) — pipeline de placas e como trocar o motor
 - [docs/reports.md](docs/reports.md) — fórmulas dos indicadores
 - [docs/security.md](docs/security.md) — papéis, RLS e primeiro administrador
+
+## CI
+
+O GitHub Actions executa lint, typecheck, testes, builds e testes pgTAP das migrations/RLS em um
+Supabase local efêmero.
 
 ## Limitações conhecidas
 

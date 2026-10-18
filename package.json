@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Quality 10 — Sistema de Gestão e Automação de Lavação",
+  "packageManager": "npm@11.19.0",
   "workspaces": [
     "packages/*",
     "apps/*"

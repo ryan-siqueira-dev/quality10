@@ -44,6 +44,7 @@ export const plateCorrectionSchema = z.object({
 export const vehicleNotesSchema = z.object({
   notes: z.string().trim().max(2000).optional(),
   employeeId: z.string().uuid().nullable().optional(),
+  employeeName: z.string().trim().max(80).nullable().optional(),
   predictedDeliveryAt: z.string().datetime({ offset: true }).nullable().optional(),
 });
 
@@ -63,14 +64,23 @@ export const reportPeriodSchema = z.enum(['daily', 'weekly', 'monthly', 'semeste
 
 export const reportQuerySchema = z.object({
   period: reportPeriodSchema,
-  anchor: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  anchor: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
 });
 
 export const queueFilterSchema = z.object({
   status: vehicleStatusSchema.optional(),
   plate: z.string().trim().max(20).optional(),
-  dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  dateFrom: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  dateTo: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
   needsReview: z.coerce.boolean().optional(),
 });
 

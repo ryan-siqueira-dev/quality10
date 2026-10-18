@@ -96,6 +96,34 @@ describe('ocr-service — casos de borda', () => {
     });
     expect(tooBig.statusCode).toBe(413);
     expect(tooBig.json()).toEqual({ error: 'image_too_large', maxBytes: env.OCR_MAX_BYTES });
+
+    const schemaTooBig = await app.inject({
+      method: 'POST',
+      url: '/ocr/plate',
+      payload: { imageBase64: Buffer.alloc(2048).toString('base64') },
+    });
+    expect(schemaTooBig.statusCode).toBe(413);
+    expect(schemaTooBig.json()).toEqual({ error: 'image_too_large', maxBytes: env.OCR_MAX_BYTES });
+
+    const farTooBig = await app.inject({
+      method: 'POST',
+      url: '/ocr/plate',
+      payload: { imageBase64: Buffer.alloc(4096).toString('base64') },
+    });
+    expect(farTooBig.statusCode).toBe(413);
+    expect(farTooBig.json()).toEqual({ error: 'image_too_large', maxBytes: env.OCR_MAX_BYTES });
+    await app.close();
+  });
+
+  it('aceita imagem maior que o limite padrão de corpo do Fastify', async () => {
+    const largeEnv = { ...env, OCR_MAX_BYTES: 2 * 1024 * 1024 };
+    const app = buildApp({ env: largeEnv, engine: new MockOcrEngine(() => mockResult()) });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/ocr/plate',
+      payload: { imageBase64: Buffer.alloc(1024 * 1024).toString('base64') },
+    });
+    expect(res.statusCode).toBe(200);
     await app.close();
   });
 

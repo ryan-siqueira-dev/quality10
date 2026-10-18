@@ -82,6 +82,7 @@ describe('jobs de OCR', () => {
     expect(vehicle?.ocrConfidence).toBe(0.4);
     expect(vehicle?.plate).toBeNull();
     expect(db.jobs.get('job-1')?.status).toBe('done');
+    expect(db.jobs.get('job-1')?.result).toMatchObject({ rawText: 'ABC1234', candidates: [] });
   });
 
   it('grava placa com plate_status ocr quando a confiança atende o limite', async () => {
@@ -106,6 +107,7 @@ describe('jobs de OCR', () => {
     expect(vehicle?.plate).toBe('ABC1D23');
     expect(vehicle?.plateStatus).toBe('ocr');
     expect(vehicle?.ocrConfidence).toBe(0.9);
+    expect(vehicle?.needsReview).toBe(false);
     expect(db.jobs.get('job-1')?.status).toBe('done');
   });
 

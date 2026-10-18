@@ -2,9 +2,9 @@
 
 ## Papéis
 
-| Papel | Pode |
-| --- | --- |
-| `admin` | tudo: configurações, funcionários, relatórios |
+| Papel      | Pode                                                                                |
+| ---------- | ----------------------------------------------------------------------------------- |
+| `admin`    | tudo: configurações, funcionários, relatórios                                       |
 | `operator` | acompanhar a fila, alterar estados, corrigir placas, marcar como pronto, relatórios |
 
 Papel fica em `profiles.role`. Rotas admin são bloqueadas no `proxy.ts` **e** verificadas no
@@ -16,15 +16,14 @@ servidor.
 - Toda tabela tem RLS: leituras para `authenticated`; escritas conforme política; exclusão e
   configurações restritas a admin.
 - Operações críticas passam por RPCs `SECURITY DEFINER` (`mark_vehicle_ready`, `transition_vehicle`,
-  `update_vehicle_plate`, `retry_outbox`, `delete_vehicle` — a última exige `is_admin()`).
-- A `service_role key` só é usada pelo worker; nunca no navegador.
+  `update_vehicle_plate`, `update_vehicle_details`, `retry_outbox`, `delete_vehicle` — a última
+  exige `is_admin()`).
+- A chave secreta Supabase `sb_secret` só é usada pelo worker; nunca no navegador.
 
 ## Primeiro administrador
 
-1. Inicie a aplicação e acesse `/login`.
-2. Crie a conta do primeiro usuário (sign up com e-mail/senha) — o trigger cria o `profiles` como
-   `operator`.
-3. No Supabase (SQL Editor ou `psql`), promova o usuário:
+Em produção, o signup público fica desabilitado. Crie o primeiro usuário em **Supabase Dashboard →
+Authentication → Users**, marque o e-mail como confirmado e então promova-o no SQL Editor:
 
 ```sql
 update public.profiles
@@ -32,7 +31,8 @@ set role = 'admin'
 where email = 'voce@empresa.com';
 ```
 
-4. Faça login novamente. O menu de configurações passa a ficar disponível.
+O trigger cria o perfil inicial como `operator`; a promoção SQL é a exceção para bootstrap. Crie os
+demais usuários pelo Dashboard e atribua papéis adequados.
 
 ## Credenciais e segredos
 
@@ -52,7 +52,13 @@ where email = 'voce@empresa.com';
 - RPCs exigem sessão (`auth.uid()` não nulo) e tiveram `EXECUTE` revogado de `public`/`anon`;
   `claim_next_job`/`claim_next_outbox` são exclusivos do `service_role`.
 - Mudança de `profiles.role` por usuário autenticado não-admin é bloqueada por trigger (a promoção
-  do primeiro admin continua sendo feita via SQL, como acima).
+  do primeiro admin continua sendo feita via SQL, como acima). A checagem usa `auth.uid()` porque
+  `current_user` dentro do trigger `SECURITY DEFINER` é o dono da função.
+- Usuários autenticados têm leitura conforme RLS, mas não podem gravar diretamente nas tabelas
+  operacionais de veículos, mensagens, eventos, jobs, conexão e outbox. A ingestão é feita pelo
+  worker com a chave secreta; mudanças da web passam por RPCs ou políticas restritas de admin.
+- `supabase test db` verifica as permissões de gravação, a proteção contra autopromoção a admin e a
+  RPC de edição limitada dos detalhes do veículo.
 - Bucket de Storage privado: leitura autenticada; escrita de fotos é feita pelo worker (`service_role`).
 - Rotas POST da web validam `Origin`/`Sec-Fetch-Site`; headers de segurança (X-Frame-Options,
   nosniff, Referrer-Policy, frame-ancestors) configurados.

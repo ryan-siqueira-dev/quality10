@@ -1,0 +1,16 @@
+.env*
+**/.env*
+.wa-auth*
+**/.wa-auth*
+.vercel/
+**/.vercel/
+.next/
+**/.next/
+node_modules/
+**/node_modules/
+supabase/.temp/
+supabase/.temp/**
+supabase/.branches/
+supabase/.branches/**
+.opencode/
+AGENTS.md

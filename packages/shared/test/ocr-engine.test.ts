@@ -54,7 +54,12 @@ describe('collectOcrWords', () => {
         paragraphs: [
           {
             lines: [
-              { words: [{ text: 'CARRO', confidence: 90 }, { text: '', confidence: 80 }] },
+              {
+                words: [
+                  { text: 'CARRO', confidence: 90 },
+                  { text: '', confidence: 80 },
+                ],
+              },
               { words: [{ text: 'ABC1D23', confidence: 75 }] },
             ],
           },
@@ -72,6 +77,30 @@ describe('collectOcrWords', () => {
     expect(collectOcrWords(undefined)).toEqual([]);
     expect(collectOcrWords([{}])).toEqual([]);
     expect(collectOcrWords([{ paragraphs: null }])).toEqual([]);
+  });
+
+  it('usa média de confiança dos símbolos quando confiança da palavra é zero', () => {
+    expect(
+      collectOcrWords([
+        {
+          paragraphs: [
+            {
+              lines: [
+                {
+                  words: [
+                    {
+                      text: 'SXL6123',
+                      confidence: 0,
+                      symbols: [{ confidence: 70 }, { confidence: 90 }],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ]),
+    ).toEqual([{ text: 'SXL6123', confidence: 0.8 }]);
   });
 });
 
@@ -134,10 +163,23 @@ describe('scorePlateMatch', () => {
     expect(score).toBeCloseTo(0.72, 5);
   });
 
-  it('aplica peso menor para formato antigo', () => {
-    const match = { ...mercosulMatch, format: 'antiga' as const };
-    const score = scorePlateMatch(match, [{ text: 'ABC1D23', confidence: 0.8 }], 0.3);
-    expect(score).toBeCloseTo(0.784, 5);
+  it('não penaliza formato quando não há correções (fixes=0)', () => {
+    const match = { ...mercosulMatch, format: 'antiga' as const, fixes: 0 };
+    const score = scorePlateMatch(match, [{ text: 'ABC1234', confidence: 0.8 }], 0.3);
+    expect(score).toBeCloseTo(0.8, 5);
+  });
+
+  it('aplica peso menor para formato antigo quando há correções', () => {
+    const match = { ...mercosulMatch, format: 'antiga' as const, fixes: 1 };
+    const score = scorePlateMatch(match, [{ text: 'ABC1234', confidence: 0.8 }], 0.3);
+    // 0.8 * 0.98 (formato antigo com fixes) * 0.9 (penalidade 1 fix) = 0.7056
+    expect(score).toBeCloseTo(0.7056, 4);
+  });
+
+  it('um crop limpo de placa antiga sem fixes passa do limite de aceite 0.75', () => {
+    const match = { ...mercosulMatch, format: 'antiga' as const, fixes: 0 };
+    const score = scorePlateMatch(match, [{ text: 'ABC1234', confidence: 0.78 }], 0.3);
+    expect(score).toBeGreaterThanOrEqual(0.75);
   });
 
   it('usa a confiança global como fallback quando nenhuma palavra sobrepõe', () => {
@@ -147,7 +189,11 @@ describe('scorePlateMatch', () => {
 
   it('mantém o resultado dentro de [0, 1]', () => {
     const match = { ...mercosulMatch, fixes: 0 };
-    expect(scorePlateMatch(match, [{ text: 'ABC1D23', confidence: 1.5 }], 0)).toBeLessThanOrEqual(1);
-    expect(scorePlateMatch(match, [{ text: 'ABC1D23', confidence: -1 }], 0)).toBeGreaterThanOrEqual(0);
+    expect(scorePlateMatch(match, [{ text: 'ABC1D23', confidence: 1.5 }], 0)).toBeLessThanOrEqual(
+      1,
+    );
+    expect(scorePlateMatch(match, [{ text: 'ABC1D23', confidence: -1 }], 0)).toBeGreaterThanOrEqual(
+      0,
+    );
   });
 });

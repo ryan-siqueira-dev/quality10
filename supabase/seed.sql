@@ -1,0 +1,2 @@
+-- The application bootstrap rows are created by migrations. Keep this file so
+-- `supabase db reset` has a valid seed path without adding production-like data.

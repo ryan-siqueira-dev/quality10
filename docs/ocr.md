@@ -4,10 +4,11 @@
 
 1. **Validação** — formato de imagem e limite de tamanho (`OCR_MAX_BYTES`, padrão 10 MB).
 2. **Pré-processamento** (`packages/shared/src/ocr/preprocess.ts`, via `sharp`) — rotação EXIF,
-   redimensionamento, e múltiplos candidatos: original, cinza+sharpen, limiar de binarização,
-   faixa central e faixa inferior (onde placas costumam estar).
-3. **OCR** — `tesseract.js` (WASM; não exige Tesseract do sistema) com charset `A–Z0–9` em cada
-   candidato.
+   redimensionamento, detecção heurística de regiões de placa, recortes-ancla por contraste e
+   recortes guiados pela faixa azul Mercosul com deskew. Mantém também os candidatos clássicos:
+   original, cinza+sharpen, limiar de binarização e faixas central/inferior.
+3. **OCR** — `tesseract.js` (WASM; não exige Tesseract do sistema) com charset `A–Z0–9`; usa modos
+   de segmentação de linha/bloco para recortes e modo automático para imagens/faixas amplas.
 4. **Interpretação** (`plate-interpret.ts`) — normaliza ruído, corrige confusões comuns
    (`O↔0`, `I/L↔1`, `S↔5`…) e valida o padrão:
    - Mercosul: `ABC1D23`
@@ -25,7 +26,7 @@
 GET  /health          → { status: "ok", engine }
 POST /ocr/plate       ← { imageBase64: "<base64>" }
                       → { plate, confidence, format, rawText, engine, candidates }
-Erros: 400 (corpo/ base64), 413 (imagem grande), 500 (falha do motor)
+Erros: 400 (corpo/base64 inválido), 413 (imagem ou payload maior que o limite), 500 (falha do motor)
 ```
 
 O worker usa `OCR_MODE=internal` (motor embutido) ou `OCR_MODE=service` (este contrato). O
@@ -40,6 +41,10 @@ contrato é estável: outro motor (ex.: Python/OpenCV, API de terceiros) pode se
 
 Os modelos/idiomas do Tesseract.js são baixados em runtime pela biblioteca (`tessdata_fast`); em
 ambientes sem internet, configure `langPath`/cache local conforme a documentação do tesseract.js.
+
+Ao hospedar o serviço separadamente, configure `OCR_HOST=0.0.0.0` para aceitar tráfego da rede
+privada do provedor. O endpoint não implementa autenticação; não o exponha publicamente. O limite de
+corpo HTTP é calculado a partir de `OCR_MAX_BYTES` para comportar a imagem codificada em base64.
 
 ## Limites conhecidos
 

@@ -66,6 +66,7 @@ export function DetailsForm({
     const parsed = vehicleNotesSchema.safeParse({
       notes: notes.trim() || undefined,
       employeeId,
+      employeeName,
       predictedDeliveryAt,
     });
     if (!parsed.success) {
@@ -76,15 +77,13 @@ export function DetailsForm({
     setLoading(true);
     try {
       const supabase = createClient();
-      const { error: updateError } = await supabase
-        .from('vehicles')
-        .update({
-          employee_id: employeeId,
-          employee_name: employeeName,
-          predicted_delivery_at: predictedDeliveryAt,
-          notes: notes.trim() || null,
-        })
-        .eq('id', vehicleId);
+      const { error: updateError } = await supabase.rpc('update_vehicle_details', {
+        p_vehicle_id: vehicleId,
+        p_employee_id: parsed.data.employeeId ?? null,
+        p_employee_name: parsed.data.employeeName ?? null,
+        p_predicted_delivery_at: parsed.data.predictedDeliveryAt ?? null,
+        p_notes: parsed.data.notes ?? null,
+      });
       if (updateError) {
         setErrors([updateError.message]);
         toast.error(`Não foi possível salvar: ${updateError.message}`);

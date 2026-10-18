@@ -9,6 +9,7 @@ import type { WorkerDb } from './db.js';
 import { createSupabaseDb } from './db.js';
 import { ingestMessage } from './ingest.js';
 import { createLogger, errorMessage, type Logger } from './logger.js';
+import { startHealthServer } from './health.js';
 import { createOcrEngine } from './ocr.js';
 import { processOcrJob } from './ocr-jobs.js';
 import {
@@ -134,7 +135,11 @@ function startLoop(
   };
 }
 
-async function runClaimedJob(db: WorkerDb, logger: Logger, engine: ReturnType<typeof createOcrEngine>): Promise<boolean> {
+async function runClaimedJob(
+  db: WorkerDb,
+  logger: Logger,
+  engine: ReturnType<typeof createOcrEngine>,
+): Promise<boolean> {
   const job = await db.claimNextJob();
   if (!job) return false;
   logger.info('job_claimed', { jobId: job.id, type: job.type });
@@ -219,12 +224,7 @@ function startRealConnection(
           mediaPath: null,
           quotedMessageKey,
         };
-        await ingestMessage(
-          db,
-          incoming,
-          { messageId, photoBuffer },
-          logger,
-        );
+        await ingestMessage(db, incoming, { messageId, photoBuffer }, logger);
       } catch (error) {
         logger.error('wa_message_failed', { error: errorMessage(error) });
       }
@@ -322,9 +322,7 @@ function startRealConnection(
                 `\nGrupos desta conta (${list.length}) — use o JID em business_settings.whatsapp_group_jid\nDetalhes também em ${groupsFile}\n`,
               );
               for (const group of list) {
-                const desc = group.desc
-                  ? ` | ${group.desc.replace(/\s+/g, ' ').slice(0, 90)}`
-                  : '';
+                const desc = group.desc ? ` | ${group.desc.replace(/\s+/g, ' ').slice(0, 90)}` : '';
                 process.stdout.write(
                   `  ${group.jid}  [${group.members}] ${group.subject ?? '(sem nome)'}${desc}\n`,
                 );
@@ -395,9 +393,11 @@ function startRealConnection(
 async function main(): Promise<void> {
   const config = loadConfig();
   const logger = createLogger();
+  const health = await startHealthServer({ host: config.healthHost, port: config.healthPort });
   logger.info('worker_starting', {
     mode: config.mode,
     simulatorEnabled: config.simulatorEnabled,
+    healthPort: health.port,
     ocrMode: config.ocrMode,
     pollIntervalMs: config.pollIntervalMs,
     whatsappGroupJid: config.whatsappGroupJid,
@@ -431,13 +431,10 @@ async function main(): Promise<void> {
   if (config.mode === 'simulation') {
     transport = createSimulationTransport(logger);
   } else if (config.allowRealSend) {
-    transport = createRealTransport(
-      () => realConnection?.socketForTransport() ?? null,
-      {
-        mode: config.mode,
-        allowRealSend: config.allowRealSend,
-      },
-    );
+    transport = createRealTransport(() => realConnection?.socketForTransport() ?? null, {
+      mode: config.mode,
+      allowRealSend: config.allowRealSend,
+    });
   } else {
     transport = createDisabledTransport(logger);
     logger.warn('outbox_send_disabled_real_send_not_allowed', {});
@@ -492,6 +489,7 @@ async function main(): Promise<void> {
     shuttingDown = true;
     logger.info('worker_shutdown', { reason });
     for (const stop of stops) stop();
+    await health.close().catch(() => undefined);
     if (simulator) await simulator.close().catch(() => undefined);
     if (realConnection) await realConnection.close();
     const previous = await db.getConnectionState().catch(() => null);
@@ -516,6 +514,13 @@ async function main(): Promise<void> {
 }
 
 void main().catch((error: unknown) => {
-  console.error(JSON.stringify({ ts: new Date().toISOString(), level: 'error', msg: 'worker_boot_failed', error: errorMessage(error) }));
+  console.error(
+    JSON.stringify({
+      ts: new Date().toISOString(),
+      level: 'error',
+      msg: 'worker_boot_failed',
+      error: errorMessage(error),
+    }),
+  );
   process.exit(1);
 });

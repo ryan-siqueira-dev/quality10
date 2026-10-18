@@ -1,0 +1,6 @@
+[Unit]
+Description=Start the Quality10 worker at the beginning of business hours
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl start quality10-worker.service

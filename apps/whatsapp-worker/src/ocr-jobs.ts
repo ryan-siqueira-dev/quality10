@@ -33,6 +33,12 @@ export async function processOcrJob(
         engine: result.engine,
         accepted: false,
         skipped: 'plate_already_confirmed',
+        rawText: result.rawText.slice(0, 500),
+        candidates: result.candidates.slice(0, 8).map((c) => ({
+          label: c.label,
+          confidence: c.confidence,
+          text: c.text.slice(0, 200),
+        })),
         vehicleId: vehicle?.id ?? null,
       });
       logger.info('ocr_job_skipped_confirmed_plate', { jobId: job.id, vehicleId: vehicle?.id });
@@ -46,6 +52,7 @@ export async function processOcrJob(
           plateRaw: result.plate,
           plateStatus: 'ocr',
           ocrConfidence: result.confidence,
+          needsReview: false,
         });
       }
     } else if (vehicle) {
@@ -60,6 +67,12 @@ export async function processOcrJob(
       confidence: result.confidence,
       engine: result.engine,
       accepted,
+      rawText: result.rawText.slice(0, 500),
+      candidates: result.candidates.slice(0, 8).map((c) => ({
+        label: c.label,
+        confidence: c.confidence,
+        text: c.text.slice(0, 200),
+      })),
       vehicleId: vehicle?.id ?? null,
     });
     logger.info('ocr_job_done', {

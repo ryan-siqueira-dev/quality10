@@ -1,15 +1,10 @@
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import {
-  makeOcrEngine,
-  type OcrEngine,
-  type OcrResult,
-} from '@quality10/shared/node';
+import { makeOcrEngine, type OcrEngine, type OcrResult } from '@quality10/shared/node';
 import { loadEnv, type OcrServiceEnv } from './config.js';
 
-const recognizeBodySchema = z.object({
-  imageBase64: z.string().min(1).max(20_000_000),
-});
+const BASE64_WHITESPACE_ALLOWANCE = 1024;
+const JSON_ENVELOPE_ALLOWANCE = 1024;
 
 export interface BuildAppOptions {
   env?: OcrServiceEnv;
@@ -19,7 +14,26 @@ export interface BuildAppOptions {
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const env = options.env ?? loadEnv();
   const engine = options.engine ?? makeOcrEngine(env.OCR_ENGINE);
-  const app = Fastify({ logger: false });
+  const maxEncodedImageLength = Math.ceil(env.OCR_MAX_BYTES / 3) * 4;
+  const requestBodyLimit =
+    maxEncodedImageLength + BASE64_WHITESPACE_ALLOWANCE + JSON_ENVELOPE_ALLOWANCE;
+  const recognizeBodySchema = z.object({
+    imageBase64: z
+      .string()
+      .min(1)
+      .max(maxEncodedImageLength + BASE64_WHITESPACE_ALLOWANCE),
+  });
+  const app = Fastify({ logger: false, bodyLimit: requestBodyLimit });
+
+  app.setErrorHandler((error: FastifyError, _request, reply) => {
+    if (error.code === 'FST_ERR_CTP_BODY_TOO_LARGE' || error.statusCode === 413) {
+      return reply.code(413).send({ error: 'image_too_large', maxBytes: env.OCR_MAX_BYTES });
+    }
+    if (error.statusCode !== undefined && error.statusCode < 500) {
+      return reply.code(error.statusCode).send({ error: 'invalid_body' });
+    }
+    return reply.code(500).send({ error: 'internal_error' });
+  });
 
   app.get('/health', () => ({
     status: 'ok' as const,
@@ -29,6 +43,12 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.post('/ocr/plate', async (request, reply) => {
     const parsed = recognizeBodySchema.safeParse(request.body);
     if (!parsed.success) {
+      const imageTooLarge = parsed.error.issues.some(
+        (issue) => issue.path[0] === 'imageBase64' && issue.code === 'too_big',
+      );
+      if (imageTooLarge) {
+        return reply.code(413).send({ error: 'image_too_large', maxBytes: env.OCR_MAX_BYTES });
+      }
       return reply.code(400).send({ error: 'invalid_body', details: parsed.error.issues });
     }
 

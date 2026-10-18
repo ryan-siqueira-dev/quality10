@@ -1,0 +1,6 @@
+[Unit]
+Description=Stop the Quality10 worker after business hours
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl stop quality10-worker.service

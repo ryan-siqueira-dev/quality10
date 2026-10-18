@@ -8,8 +8,8 @@
    com os mesmos cálculos da tela.
 
 2. **Backend/regras de negócio** — dividido em duas camadas:
-   - **Postgres (RPCs `SECURITY DEFINER`)**: transições críticas (`mark_vehicle_ready`,
-     `transition_vehicle`, `update_vehicle_plate`, `retry_outbox`, `delete_vehicle`)
+   - **Postgres (RPCs `SECURITY DEFINER`)**: transições e escritas controladas (`mark_vehicle_ready`,
+     `transition_vehicle`, `update_vehicle_plate`, `update_vehicle_details`, `retry_outbox`, `delete_vehicle`)
      são atômicas e idempotentes no banco. A conclusão grava estado + enfileira o aviso em uma
      única transação.
    - **`packages/shared`**: domínio puro testável (placas, extração de horários, associação de
@@ -26,7 +26,8 @@
 
 5. **Processamento de imagens/OCR** — motor em `packages/shared/src/ocr` (sharp + tesseract.js),
    exposto opcionalmente como HTTP em `apps/ocr-service` (contrato `POST /ocr/plate`). O contrato é
-   estável: o motor pode ser substituído sem tocar no restante.
+   estável: o motor pode ser substituído sem tocar no restante. O worker oferece `GET /health`
+   independente do simulador.
 
 6. **Relatórios** — funções puras em `packages/shared/src/reports.ts`; a web materializa com dados
    reais do banco e exporta.
