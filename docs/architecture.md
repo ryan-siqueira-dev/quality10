@@ -9,7 +9,7 @@
 
 2. **Backend/regras de negócio** — dividido em duas camadas:
    - **Postgres (RPCs `SECURITY DEFINER`)**: transições críticas (`mark_vehicle_ready`,
-     `transition_vehicle`, `update_vehicle_plate`, `retry_outbox`)
+     `transition_vehicle`, `update_vehicle_plate`, `retry_outbox`, `delete_vehicle`)
      são atômicas e idempotentes no banco. A conclusão grava estado + enfileira o aviso em uma
      única transação.
    - **`packages/shared`**: domínio puro testável (placas, extração de horários, associação de
@@ -19,7 +19,7 @@
    ficam em Supabase Storage (buckets privados), nunca em colunas.
 
 4. **Worker de mensagens** (`apps/whatsapp-worker`) — processo persistente (não serverless):
-   - Loops de **outbox** (envio do `Pronto ✅`) e **jobs** (`claim_next_job` RPC).
+   - Loops de **outbox** (envio do `Pronto`) e **jobs** (`claim_next_job` RPC).
    - **Ingestão** única para simulador e WhatsApp real (`ingest.ts`).
    - **OCR** de imagens.
    - Modo simulação por padrão; Baileys carregado dinamicamente apenas no modo real.
@@ -37,7 +37,7 @@
 2. A RPC valida o estado, grava `ready` + `completed_at`, cria o evento e insere o registro em
    `whatsapp_outbox` com `idempotency_key = ready_reply:<vehicle_id>` (cliques repetidos não
    duplicam envio).
-3. O worker envia `Pronto ✅` citando a mensagem original (quando há `message_id`); registra o
+3. O worker envia `Pronto` citando a mensagem original (quando há `message_id`); registra o
    resultado real em `vehicle_events` e `whatsapp_outbox`.
 4. Falha do WhatsApp nunca desfaz a conclusão; o usuário pode pedir nova tentativa (`retry_outbox`).
 

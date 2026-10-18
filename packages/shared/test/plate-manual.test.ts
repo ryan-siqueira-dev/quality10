@@ -60,6 +60,13 @@ describe('plateInputSchema — entrada manual do formulário', () => {
     expect(plateInputSchema.parse('abc.1234')).toBe('ABC1234');
   });
 
+  it('aceita código de estoque no lugar da placa', () => {
+    expect(plateInputSchema.parse('vb518313')).toBe('VB518313');
+    expect(plateInputSchema.parse('tg 570126')).toBe('TG570126');
+    expect(plateInputSchema.safeParse('V').success).toBe(false);
+    expect(plateInputSchema.safeParse('VB51831').success).toBe(false);
+  });
+
   it('rejeita entradas fora do padrão', () => {
     expect(plateInputSchema.safeParse('ab1234').success).toBe(false);
     expect(plateInputSchema.safeParse('ABC12345').success).toBe(false);

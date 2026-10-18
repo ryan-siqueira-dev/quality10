@@ -9,11 +9,12 @@ import {
   deliveryTone,
   formatDateTime,
   formatTime,
+  plateKindLabel,
   plateStatusLabel,
   waitLabel,
   type DeliveryTone,
 } from '@/lib/format';
-import { dateRangeToIso, hasActiveFilters } from '@/lib/queue';
+import { dateRangeToIso, hasActiveFilters, sortQueue } from '@/lib/queue';
 import { Badge } from '@/components/ui/badge';
 import { QueueActions } from '@/components/queue-actions';
 import { QueueError } from '@/components/queue-error';
@@ -52,7 +53,7 @@ export async function QueueSection({ filters, settings }: QueueSectionProps) {
   const { data, error } = await query.returns<VehicleRow[]>();
   if (error) return <QueueError />;
 
-  const rows = (data ?? []).map(mapVehicle);
+  const rows = sortQueue((data ?? []).map(mapVehicle));
   if (rows.length === 0) {
     return (
       <div className="rounded-md border border-border bg-card px-6 py-12 text-center shadow-[var(--shadow-resting)]">
@@ -124,7 +125,11 @@ export async function QueueSection({ filters, settings }: QueueSectionProps) {
             {photoUrl ? (
               <img
                 src={photoUrl}
-                alt={vehicle.plate ? `Placa ${formatPlate(vehicle.plate)}` : 'Foto do veículo'}
+                alt={
+                  vehicle.plate
+                    ? `${plateKindLabel(vehicle.plate)} ${formatPlate(vehicle.plate)}`
+                    : 'Foto do veículo'
+                }
                 className="size-10 shrink-0 rounded-md border border-border object-cover"
               />
             ) : null}
@@ -168,7 +173,7 @@ export async function QueueSection({ filters, settings }: QueueSectionProps) {
                   </span>
                 ) : null}
                 {vehicle.needsReview ? (
-                  <span>Placa: {plateStatusLabel(vehicle.plateStatus)}</span>
+                  <span>{plateKindLabel(vehicle.plate)}: {plateStatusLabel(vehicle.plateStatus)}</span>
                 ) : null}
               </div>
             </div>

@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { stableMessageKey } from '@quality10/shared/node';
 import {
+  buildQuotedMessage,
   createSimulationTransport,
+  isQuoteRelatedError,
   processOutbox,
+  type OutboxQuote,
   type OutboxTransport,
 } from '../src/outbox.js';
 import { MemoryDb } from './helpers/memory-db.js';
@@ -14,19 +17,45 @@ function seedDb(): MemoryDb {
   return db;
 }
 
+async function seedVehicle(db: MemoryDb, employeeName = 'yas'): Promise<string> {
+  return db.insertVehicle({
+    plate: null,
+    plateRaw: null,
+    plateStatus: 'unknown',
+    photoMessageId: null,
+    photoPath: null,
+    employeeId: null,
+    employeeName,
+    receivedAt: new Date(),
+    predictedDeliveryAt: null,
+    originalMessageKey: null,
+    ocrConfidence: null,
+    whatsappSendStatus: 'pending',
+    needsReview: false,
+  });
+}
+
 function countingTransport(
-  behaviour: 'ok' | 'fail' | 'fail_with_quote' = 'ok',
-): OutboxTransport & { calls: number } {
+  behaviour: 'ok' | 'fail' | 'fail_with_quote' | 'fail_not_acceptable_with_quote' = 'ok',
+): OutboxTransport & { calls: number; lastQuote: OutboxQuote | null | undefined } {
   let count = 0;
+  let lastQuote: OutboxQuote | null | undefined;
   return {
     simulated: true,
     get calls(): number {
       return count;
     },
-    send(_target: string, _body: string, quote: { remoteJid: string; messageId: string } | null) {
+    get lastQuote(): OutboxQuote | null | undefined {
+      return lastQuote;
+    },
+    send(_target: string, _body: string, quote: OutboxQuote | null) {
       count += 1;
+      lastQuote = quote;
       if (behaviour === 'fail') return Promise.reject(new Error('send_failed'));
       if (behaviour === 'fail_with_quote' && quote) return Promise.reject(new Error('quote_failed'));
+      if (behaviour === 'fail_not_acceptable_with_quote' && quote) {
+        return Promise.reject(new Error('not-acceptable'));
+      }
       return Promise.resolve();
     },
   };
@@ -187,7 +216,11 @@ describe('outbox em modo simulação', () => {
       extractedDeliveryTime: null,
 
     });
-    const outboxId = db.addOutboxItem({ idempotencyKey: 'ready_reply:6', quotedMessageKey: messageKey });
+    const outboxId = db.addOutboxItem({
+      idempotencyKey: 'ready_reply:6',
+      vehicleId: await seedVehicle(db, 'João'),
+      quotedMessageKey: messageKey,
+    });
 
     const transport = countingTransport('fail_with_quote');
     const result = await processOutbox(db, transport, silentLogger);
@@ -196,6 +229,147 @@ describe('outbox em modo simulação', () => {
     expect(transport.calls).toBe(2);
     const item = db.outbox.get(outboxId);
     expect(item?.status).toBe('sent');
+    const event = db.events.find((entry) => entry.type === 'send_result');
+    expect(event?.payload).toMatchObject({ success: true, quoted: false });
+  });
+
+  it('monta a citação com participant, chat de origem e mensagem reconstruída', async () => {
+    const db = seedDb();
+    const messageKey = stableMessageKey({
+      senderName: 'yas',
+      senderId: '5547999999999@s.whatsapp.net',
+      ts: new Date('2026-10-17T08:29:00-03:00'),
+      body: 'Entrega 16 00',
+      mediaName: 'media.jpg',
+    });
+    await db.insertMessage({
+      messageKey,
+      messageId: 'WA_IMG_1',
+      chatJid: '120363411545082328@g.us',
+      senderId: '5547999999999@s.whatsapp.net',
+      senderName: 'yas',
+      messageTs: new Date('2026-10-17T08:29:00-03:00'),
+      kind: 'image',
+      body: 'Entrega 16 00',
+      mediaPath: 'wa:IMG1.jpg',
+      quotedMessageKey: null,
+      extractedDeliveryTime: null,
+    });
+    db.addOutboxItem({
+      idempotencyKey: 'ready_reply:quote-shape',
+      vehicleId: await seedVehicle(db),
+      quotedMessageKey: messageKey,
+    });
+
+    const transport = countingTransport('ok');
+    await processOutbox(db, transport, silentLogger);
+
+    expect(transport.lastQuote).not.toBeNull();
+    expect(transport.lastQuote).toMatchObject({
+      remoteJid: '120363411545082328@g.us',
+      messageId: 'WA_IMG_1',
+      participant: '5547999999999@s.whatsapp.net',
+      message: { imageMessage: { caption: 'Entrega 16 00' } },
+    });
+  });
+
+  it('reenvia sem citação quando o servidor responde not-acceptable', async () => {
+    const db = seedDb();
+    const messageKey = stableMessageKey({
+      senderName: 'yas',
+      senderId: '5547999999999@s.whatsapp.net',
+      ts: new Date('2026-10-17T08:29:00-03:00'),
+      body: 'Entrega 16 00',
+      mediaName: 'media.jpg',
+    });
+    await db.insertMessage({
+      messageKey,
+      messageId: 'WA_IMG_2',
+      chatJid: '120363411545082328@g.us',
+      senderId: '5547999999999@s.whatsapp.net',
+      senderName: 'yas',
+      messageTs: new Date('2026-10-17T08:29:00-03:00'),
+      kind: 'image',
+      body: 'Entrega 16 00',
+      mediaPath: 'wa:IMG2.jpg',
+      quotedMessageKey: null,
+      extractedDeliveryTime: null,
+    });
+    const outboxId = db.addOutboxItem({
+      idempotencyKey: 'ready_reply:not-acceptable',
+      vehicleId: await seedVehicle(db),
+      quotedMessageKey: messageKey,
+    });
+
+    const transport = countingTransport('fail_not_acceptable_with_quote');
+    const result = await processOutbox(db, transport, silentLogger);
+
+    expect(result).toEqual({ claimed: 1, sent: 1, failed: 0 });
+    expect(transport.calls).toBe(2);
+    const item = db.outbox.get(outboxId);
+    expect(item?.status).toBe('sent');
+    const event = db.events.find((entry) => entry.type === 'send_result');
+    expect(event?.payload).toMatchObject({ success: true, quoted: false });
+  });
+
+  it('registra quoted:true no evento quando a falha é com a citação ativa', async () => {
+    const db = seedDb();
+    const messageKey = stableMessageKey({
+      senderName: 'yas',
+      senderId: null,
+      ts: new Date('2026-10-17T08:29:00-03:00'),
+      body: 'Entrega 16 00',
+      mediaName: 'media.jpg',
+    });
+    await db.insertMessage({
+      messageKey,
+      messageId: 'WA_IMG_3',
+      chatJid: 'group@g.us',
+      senderId: null,
+      senderName: 'yas',
+      messageTs: new Date('2026-10-17T08:29:00-03:00'),
+      kind: 'image',
+      body: 'Entrega 16 00',
+      mediaPath: 'wa:IMG3.jpg',
+      quotedMessageKey: null,
+      extractedDeliveryTime: null,
+    });
+    db.addOutboxItem({
+      idempotencyKey: 'ready_reply:fail-with-quote',
+      vehicleId: await seedVehicle(db),
+      quotedMessageKey: messageKey,
+    });
+
+    const calls: Array<OutboxQuote | null> = [];
+    const failing: OutboxTransport = {
+      simulated: false,
+      send: (_t, _b, quote) => {
+        calls.push(quote);
+        return Promise.reject(new Error('send_failed'));
+      },
+    };
+    const result = await processOutbox(db, failing, silentLogger);
+
+    expect(result.failed).toBe(1);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).not.toBeNull();
+    const event = db.events.find((entry) => entry.type === 'send_result');
+    expect(event?.payload).toMatchObject({ success: false, quoted: true, error: 'send_failed' });
+  });
+
+  it('isQuoteRelatedError reconhece not-acceptable e 406', () => {
+    expect(isQuoteRelatedError(new Error('not-acceptable'))).toBe(true);
+    expect(isQuoteRelatedError(new Error('XMPP error 406'))).toBe(true);
+    expect(isQuoteRelatedError(new Error('send_failed'))).toBe(false);
+    expect(isQuoteRelatedError(new Error('socket_not_ready'))).toBe(false);
+  });
+
+  it('buildQuotedMessage reconstrói imagem com caption e texto com conversation', () => {
+    expect(buildQuotedMessage('image', 'Entrega 16 00')).toEqual({
+      imageMessage: { caption: 'Entrega 16 00' },
+    });
+    expect(buildQuotedMessage('image', null)).toEqual({ imageMessage: { caption: '' } });
+    expect(buildQuotedMessage('text', 'Entrega 16 00')).toEqual({ conversation: 'Entrega 16 00' });
   });
 
   it('usa destino simulado quando não há grupo configurado em modo simulação', async () => {

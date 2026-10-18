@@ -1,7 +1,7 @@
 import './load-env.js';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { type IncomingMessage, type MessageKind } from '@quality10/shared';
+import { type IncomingMessage } from '@quality10/shared';
 import { stableMessageKey } from '@quality10/shared/node';
 import type { WorkerConfig } from './config.js';
 import { loadConfig } from './config.js';
@@ -19,6 +19,7 @@ import {
   type OutboxTransport,
 } from './outbox.js';
 import { startSimulator, type SimulatorHandle } from './simulator.js';
+import { decideIngest, extractWaBody, extractWaKind } from './wa-message.js';
 
 type Socket = import('@whiskeysockets/baileys').WASocket;
 type WaMessage = import('@whiskeysockets/baileys').WAMessage;
@@ -42,6 +43,61 @@ class SilentMediaLogger {
   info(): void {}
   warn(): void {}
   error(): void {}
+}
+
+// Falhas de decrypt do Baileys podem vir em dezenas por connect (sessão
+// degradada); emitimos no máximo 5 por minuto para não poluir o log.
+interface BaileysRateLimitedLogger {
+  level: string;
+  child(): BaileysRateLimitedLogger;
+  trace(): void;
+  debug(): void;
+  info(data: unknown): void;
+  warn(data: unknown): void;
+  error(data: unknown): void;
+}
+
+function createDecryptRateLimitedLogger(appLogger: Logger): BaileysRateLimitedLogger {
+  let windowStart = Date.now();
+  let count = 0;
+  const WINDOW_MS = 60_000;
+  const MAX_PER_WINDOW = 5;
+  const allow = (): boolean => {
+    const now = Date.now();
+    if (now - windowStart > WINDOW_MS) {
+      windowStart = now;
+      count = 0;
+    }
+    count += 1;
+    return count <= MAX_PER_WINDOW;
+  };
+  const format = (level: string, data: unknown): Record<string, unknown> => ({
+    level,
+    data: JSON.stringify(data).slice(0, 400),
+  });
+  const isDecryptNoise = (data: unknown): boolean => {
+    const text = typeof data === 'string' ? data : JSON.stringify(data);
+    return /failed to decrypt|decrypt/i.test(text);
+  };
+  return {
+    level: 'info',
+    child(): BaileysRateLimitedLogger {
+      return this;
+    },
+    trace(): void {},
+    debug(): void {},
+    info(data: unknown): void {
+      if (isDecryptNoise(data) && !allow()) return;
+      appLogger.debug('baileys', format('info', data));
+    },
+    warn(data: unknown): void {
+      appLogger.warn('baileys', format('warn', data));
+    },
+    error(data: unknown): void {
+      if (isDecryptNoise(data) && !allow()) return;
+      appLogger.error('baileys', format('error', data));
+    },
+  };
 }
 
 function disconnectStatusCode(error: unknown): number | null {
@@ -91,26 +147,6 @@ async function runClaimedJob(db: WorkerDb, logger: Logger, engine: ReturnType<ty
   return true;
 }
 
-function extractWaBody(message: WaMessage): string | null {
-  const content = message.message;
-  if (!content) return null;
-  return (
-    content.conversation ??
-    content.extendedTextMessage?.text ??
-    content.imageMessage?.caption ??
-    content.videoMessage?.caption ??
-    null
-  );
-}
-
-function extractWaKind(message: WaMessage): MessageKind {
-  const content = message.message;
-  if (!content) return 'other';
-  if (content.imageMessage) return 'image';
-  if (content.conversation || content.extendedTextMessage) return 'text';
-  return 'other';
-}
-
 function startRealConnection(
   config: WorkerConfig,
   db: WorkerDb,
@@ -125,14 +161,31 @@ function startRealConnection(
   async function handleUpsert(messages: WaMessage[]): Promise<void> {
     for (const message of messages) {
       try {
-        if (message.key.fromMe) continue;
-        const chatJid = message.key.remoteJid;
-        if (!chatJid) continue;
-        if (config.whatsappGroupJid && chatJid !== config.whatsappGroupJid) continue;
+        const chatJid = message.key.remoteJid ?? null;
+        const kind = extractWaKind(message);
+        const fromMe = message.key.fromMe === true;
+        const decision = decideIngest({ fromMe, chatJid, kind }, config.whatsappGroupJid);
+        if (!decision.ingest || chatJid === null) {
+          if (!decision.ingest) {
+            const onTarget = chatJid !== null && chatJid === config.whatsappGroupJid;
+            if (decision.reason === 'from_me_text' && onTarget) {
+              logger.info('wa_message_skipped', { reason: decision.reason, chatJid, kind });
+            } else {
+              logger.debug('wa_message_skipped', { reason: decision.reason, chatJid, kind });
+            }
+          }
+          continue;
+        }
+        logger.info('wa_message_received', {
+          chatJid,
+          kind,
+          fromMe,
+          sender: message.pushName ?? null,
+          messageId: message.key.id ?? null,
+        });
         const ts = message.messageTimestamp
           ? new Date(Number(message.messageTimestamp) * 1000)
           : new Date();
-        const kind = extractWaKind(message);
         const body = extractWaBody(message);
         const senderId = message.key.participant ?? message.key.remoteJid ?? null;
         const senderName = message.pushName ?? null;
@@ -202,6 +255,7 @@ function startRealConnection(
       version,
       auth: auth.state,
       printQRInTerminal: false,
+      logger: createDecryptRateLimitedLogger(logger),
     });
     socket = sock;
     sock.ev.on('creds.update', () => {
@@ -213,6 +267,13 @@ function startRealConnection(
       void (async () => {
         if (update.qr) {
           logger.info('wa_qr_received', { length: update.qr.length });
+          // O logger trunca strings em 200 chars; o QR (237) vai num arquivo
+          // próprio, completo, para gerar imagem de pareamento.
+          try {
+            writeFileSync(join(config.whatsappAuthDir, 'current-qr.txt'), update.qr);
+          } catch (error) {
+            logger.warn('wa_qr_write_failed', { error: errorMessage(error) });
+          }
           process.stdout.write(
             [
               '',
@@ -279,7 +340,9 @@ function startRealConnection(
             statusCode === baileys.DisconnectReason.connectionClosed ||
             statusCode === baileys.DisconnectReason.connectionLost ||
             statusCode === baileys.DisconnectReason.timedOut ||
-            statusCode === baileys.DisconnectReason.restartRequired;
+            statusCode === baileys.DisconnectReason.restartRequired ||
+            statusCode === baileys.DisconnectReason.badSession ||
+            statusCode === baileys.DisconnectReason.unavailableService;
           if (stopped) return;
           if (reconnectable) {
             attempt += 1;
@@ -337,6 +400,8 @@ async function main(): Promise<void> {
     simulatorEnabled: config.simulatorEnabled,
     ocrMode: config.ocrMode,
     pollIntervalMs: config.pollIntervalMs,
+    whatsappGroupJid: config.whatsappGroupJid,
+    whatsappAuthDir: config.whatsappAuthDir,
   });
 
   const db = createSupabaseDb(config.supabaseUrl, config.supabaseServiceRoleKey);

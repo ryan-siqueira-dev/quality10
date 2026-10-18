@@ -2,7 +2,7 @@
 
 Sistema profissional de gestão operacional para lavação de veículos. Os funcionários continuam
 enviando fotos e horários no grupo do WhatsApp; o sistema organiza a fila, reconhece placas,
-acompanha o andamento e responde `Pronto ✅` (citando a mensagem original) quando o veículo é
+acompanha o andamento e responde `Pronto` (citando a mensagem original) quando o veículo é
 concluído. Inclui relatórios de produtividade com exportação em PDF/CSV.
 
 ## Funcionalidades
@@ -81,7 +81,7 @@ curl -s localhost:8788/simulate/incoming -H 'content-type: application/json' -d 
 }'
 ```
 
-3. No dashboard: o veículo entra na fila → "Marcar como pronto" → o worker "envia" `Pronto ✅`
+3. No dashboard: o veículo entra na fila → "Marcar como pronto" → o worker "envia" `Pronto`
    (modo simulação registra `simulated:true` no outbox/eventos, sem tocar o WhatsApp real).
 
 ## Comandos

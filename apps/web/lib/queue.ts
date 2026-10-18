@@ -1,6 +1,6 @@
 import { addDays } from 'date-fns';
 import { fromZonedTime } from 'date-fns-tz';
-import type { QueueFilterInput } from '@quality10/shared';
+import type { QueueFilterInput, Vehicle } from '@quality10/shared';
 import { DEFAULT_TZ, queueFilterSchema } from '@/lib/shared';
 
 export type SearchParamsRecord = Record<string, string | string[] | undefined>;
@@ -30,6 +30,15 @@ export function hasActiveFilters(filters: QueueFilterInput): boolean {
     filters.dateTo !== undefined ||
     filters.needsReview === true
   );
+}
+
+export function sortQueue(rows: readonly Vehicle[]): Vehicle[] {
+  return [...rows].sort((a, b) => {
+    const aDelivery = a.predictedDeliveryAt?.getTime() ?? Number.POSITIVE_INFINITY;
+    const bDelivery = b.predictedDeliveryAt?.getTime() ?? Number.POSITIVE_INFINITY;
+    if (aDelivery !== bDelivery) return aDelivery - bDelivery;
+    return a.receivedAt.getTime() - b.receivedAt.getTime();
+  });
 }
 
 export function dateRangeToIso(

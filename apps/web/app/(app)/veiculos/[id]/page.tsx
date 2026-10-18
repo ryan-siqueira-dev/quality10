@@ -14,7 +14,7 @@ import {
 import type { RelationKind, VehicleEvent, WhatsAppMessage } from '@quality10/shared';
 import { DEFAULT_BUSINESS_SETTINGS, formatPlate, minutesBetween } from '@/lib/shared';
 import { createClient } from '@/lib/supabase/server';
-import { getSessionUser } from '@/lib/auth';
+import { getProfile, getSessionUser, isAdmin } from '@/lib/auth';
 import { mapBusinessSettings, mapEmployee, mapOutboxItem, mapVehicle, mapVehicleEvent, mapWhatsAppMessage } from '@/lib/mappers';
 import type {
   BusinessSettingsRow,
@@ -29,6 +29,7 @@ import {
   formatDateTime,
   formatMinutesTotal,
   messageKindLabel,
+  plateKindLabel,
   plateStatusLabel,
   relationLabel,
   truncate,
@@ -36,6 +37,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { PageHeader } from '@/components/page-header';
 import { StatusDot } from '@/components/status-dot';
+import { DeleteVehicleButton } from '@/components/vehicle/delete-vehicle-button';
 import { DetailsForm } from '@/components/vehicle/details-form';
 import { OutboxPanel, type OutboxView } from '@/components/vehicle/outbox-panel';
 import { PlateForm } from '@/components/vehicle/plate-form';
@@ -137,6 +139,7 @@ export default async function VehiclePage({
   const supabase = await createClient();
   const user = await getSessionUser(supabase);
   if (!user) redirect('/login');
+  const profile = await getProfile(supabase, user.id);
 
   const [vehicleResult, settingsResult] = await Promise.all([
     supabase.from('vehicles').select('*').eq('id', id).returns<VehicleRow[]>(),
@@ -241,6 +244,12 @@ export default async function VehiclePage({
               ) : null}
               <span className="mx-1 h-4 w-px bg-border" aria-hidden />
               <StatusActions vehicleId={vehicle.id} status={vehicle.status} />
+              {isAdmin(profile) ? (
+                <>
+                  <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+                  <DeleteVehicleButton vehicleId={vehicle.id} photoPath={vehicle.photoPath} />
+                </>
+              ) : null}
             </>
           }
         />
@@ -376,7 +385,7 @@ export default async function VehiclePage({
                 <MetaRow label="Status">
                   <StatusDot status={vehicle.status} />
                 </MetaRow>
-                <MetaRow label="Placa">
+                <MetaRow label={plateKindLabel(vehicle.plate)}>
                   <p>
                     {vehicle.plate ? formatPlate(vehicle.plate) : 'não identificada'}
                     {' · '}

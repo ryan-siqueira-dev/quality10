@@ -1,5 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { dateRangeToIso, hasActiveFilters, parseQueueFilters } from '@/lib/queue';
+import { dateRangeToIso, hasActiveFilters, parseQueueFilters, sortQueue } from '@/lib/queue';
+import { mapVehicle } from '@/lib/mappers';
+
+function vehicle(id: string, predicted: string | null, received: string) {
+  return mapVehicle({
+    id,
+    plate: 'ABC1D23',
+    plate_raw: 'abc1d23',
+    plate_status: 'confirmed' as const,
+    photo_message_id: null,
+    photo_path: null,
+    employee_id: null,
+    employee_name: null,
+    received_at: received,
+    predicted_delivery_at: predicted,
+    washing_started_at: null,
+    completed_at: null,
+    status: 'waiting' as const,
+    original_message_key: null,
+    ocr_confidence: null,
+    whatsapp_send_status: null,
+    needs_review: false,
+    notes: null,
+    created_at: received,
+    updated_at: received,
+  });
+}
 
 describe('parseQueueFilters', () => {
   it('extrai filtros da query string', () => {
@@ -33,6 +59,39 @@ describe('hasActiveFilters', () => {
     expect(hasActiveFilters({ plate: 'ABC' })).toBe(true);
     expect(hasActiveFilters({})).toBe(false);
     expect(hasActiveFilters({ plate: '' })).toBe(false);
+  });
+});
+
+describe('sortQueue', () => {
+  it('ordena por previsão de entrega crescente (13:00 antes de 14:30)', () => {
+    const rows = [
+      vehicle('c', '2026-10-16T14:30:00.000Z', '2026-10-16T10:00:00.000Z'),
+      vehicle('a', '2026-10-16T13:00:00.000Z', '2026-10-16T11:00:00.000Z'),
+      vehicle('b', '2026-10-16T17:00:00.000Z', '2026-10-16T09:00:00.000Z'),
+    ];
+    expect(sortQueue(rows).map((r) => r.id)).toEqual(['a', 'c', 'b']);
+  });
+
+  it('coloca previsões nulas no fim, desempatando por receivedAt', () => {
+    const rows = [
+      vehicle('null-old', null, '2026-10-16T08:00:00.000Z'),
+      vehicle('with-time', '2026-10-16T18:00:00.000Z', '2026-10-16T12:00:00.000Z'),
+      vehicle('null-new', null, '2026-10-16T11:00:00.000Z'),
+    ];
+    expect(sortQueue(rows).map((r) => r.id)).toEqual([
+      'with-time',
+      'null-old',
+      'null-new',
+    ]);
+  });
+
+  it('não altera o array de entrada', () => {
+    const rows = [
+      vehicle('b', '2026-10-16T14:30:00.000Z', '2026-10-16T10:00:00.000Z'),
+      vehicle('a', '2026-10-16T13:00:00.000Z', '2026-10-16T11:00:00.000Z'),
+    ];
+    sortQueue(rows);
+    expect(rows.map((r) => r.id)).toEqual(['b', 'a']);
   });
 });
 

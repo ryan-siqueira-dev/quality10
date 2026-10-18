@@ -17,15 +17,25 @@ describe('plate', () => {
     expect(detectPlateFormat('ABC-1234')).toBe('antiga');
   });
 
+  it('valida código de estoque (2 letras + 6 dígitos)', () => {
+    expect(parsePlate('VB518313')).toEqual({ plate: 'VB518313', format: 'codigo' });
+    expect(parsePlate('tg570126')).toEqual({ plate: 'TG570126', format: 'codigo' });
+    expect(parsePlate('TA-011277')).toEqual({ plate: 'TA011277', format: 'codigo' });
+    expect(detectPlateFormat('VA001985')).toBe('codigo');
+  });
+
   it('rejeita placas inválidas', () => {
     expect(parsePlate('ABCD123')).toBeNull();
     expect(parsePlate('AB1234')).toBeNull();
     expect(parsePlate('ABC12345')).toBeNull();
+    expect(parsePlate('VB51831')).toBeNull();
+    expect(parsePlate('V5518313')).toBeNull();
     expect(isValidPlate('1234567')).toBe(false);
   });
 
   it('formata para exibição', () => {
     expect(formatPlate('ABC1D23')).toBe('ABC-1D23');
     expect(formatPlate('ABC1234')).toBe('ABC-1234');
+    expect(formatPlate('VB518313')).toBe('VB518313');
   });
 });

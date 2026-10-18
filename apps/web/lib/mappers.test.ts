@@ -113,7 +113,7 @@ describe('mapOutboxItem', () => {
       vehicle_id: 'v1',
       kind: 'ready_reply',
       quoted_message_key: 'key-1',
-      body: 'Pronto ✅',
+      body: 'Pronto',
       status: 'failed',
       attempts: 2,
       max_attempts: 5,

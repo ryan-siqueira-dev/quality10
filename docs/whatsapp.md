@@ -20,7 +20,7 @@ Nada aqui contorna controles de segurança da plataforma.
 | --- | --- | --- | --- |
 | Simulação (padrão) | `simulation` | `false` | Sem conexão. Envios são registrados como `simulated:true` no outbox/eventos. Nada sai para o WhatsApp. |
 | Real somente leitura | `real` | `false` | Conecta e lê o grupo; **não envia** (outbox fica em `failed` com erro explícito `send_disabled`). |
-| Real completo | `real` | `true` | Lê e envia `Pronto ✅` citando a mensagem original. |
+| Real completo | `real` | `true` | Lê e envia `Pronto` citando a mensagem original. |
 
 A trava é dupla: envio real só ocorre com **as duas** variáveis ativas.
 
@@ -77,9 +77,9 @@ curl -s localhost:8788/simulate/incoming -H 'content-type: application/json' -d 
 A mensagem vira `whatsapp_messages` + `vehicles` + jobs de OCR exatamente como uma mensagem real.
 Não é dado fictício de métrica: é o caminho de ingestão operando sem transporte.
 
-## Envio do `Pronto ✅`
+## Envio do `Pronto`
 
-- Texto: `Pronto ✅` (fixo, conforme o produto).
+- Texto: `Pronto` (fixo, igual ao que o funcionário envia no grupo real).
 - A citação da mensagem original usa o `message_id` registrado na ingestão; se a citação não for
   possível, o envio segue sem citação e o fato fica registrado no evento.
 - Se a citação falhar em modo real, o worker tenta uma vez sem citação e registra `quoted:false`.

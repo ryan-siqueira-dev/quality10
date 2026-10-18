@@ -11,4 +11,7 @@ supabase/.branches/
 supabase/.temp/
 apps/whatsapp-worker/.wa-auth/
 apps/whatsapp-worker/storage/
+.wa-auth/
+.wa-auth.bak-*/
+*.traineddata
 *.tsbuildinfo

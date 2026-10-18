@@ -16,7 +16,7 @@ servidor.
 - Toda tabela tem RLS: leituras para `authenticated`; escritas conforme política; exclusão e
   configurações restritas a admin.
 - Operações críticas passam por RPCs `SECURITY DEFINER` (`mark_vehicle_ready`, `transition_vehicle`,
-  `update_vehicle_plate`, `retry_outbox`).
+  `update_vehicle_plate`, `retry_outbox`, `delete_vehicle` — a última exige `is_admin()`).
 - A `service_role key` só é usada pelo worker; nunca no navegador.
 
 ## Primeiro administrador

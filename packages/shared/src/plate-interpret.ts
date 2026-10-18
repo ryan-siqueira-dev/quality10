@@ -3,6 +3,12 @@ import type { PlateFormat } from './types.js';
 export interface PlateInterpretation {
   plate: string;
   format: PlateFormat;
+  fixes: number;
+}
+
+export interface PlateMatch extends PlateInterpretation {
+  windowStart: number;
+  windowEnd: number;
 }
 
 const DIGIT_FIX: Record<string, string> = {
@@ -90,28 +96,106 @@ function buildAntiga(token: string): ScoredAttempt | null {
   };
 }
 
-export function interpretPlateFromText(raw: string): PlateInterpretation | null {
-  const clean = normalizeOcrText(raw);
-  if (clean.length < 7) return null;
+function buildCodigo(token: string): ScoredAttempt | null {
+  const l0 = fixLetter(token[0] as string);
+  const l1 = fixLetter(token[1] as string);
+  const d0 = fixDigit(token[2] as string);
+  const d1 = fixDigit(token[3] as string);
+  const d2 = fixDigit(token[4] as string);
+  const d3 = fixDigit(token[5] as string);
+  const d4 = fixDigit(token[6] as string);
+  const d5 = fixDigit(token[7] as string);
+  const plate = `${l0.value}${l1.value}${d0.value}${d1.value}${d2.value}${d3.value}${d4.value}${d5.value}`;
+  if (!/^[A-Z]{2}[0-9]{6}$/.test(plate)) return null;
+  return {
+    plate,
+    format: 'codigo',
+    fixes: [l0, l1, d0, d1, d2, d3, d4, d5].filter((p) => p.fixed).length,
+  };
+}
 
-  let best: ScoredAttempt | null = null;
-  for (let start = 0; start <= clean.length - 7; start++) {
-    const token = clean.slice(start, start + 7);
-    const attempts = [buildAntiga(token), buildMercosul(token)].filter(
-      (a): a is ScoredAttempt => a !== null && a.fixes <= MAX_FIXES,
-    );
-    for (const attempt of attempts) {
-      if (
-        !best ||
-        attempt.fixes < best.fixes ||
-        (attempt.fixes === best.fixes && attempt.format === 'antiga' && best.format !== 'antiga')
-      ) {
-        best = attempt;
-      }
+const FORMAT_RANK: Record<PlateFormat, number> = { antiga: 0, mercosul: 1, codigo: 2 };
+
+function pickBetter<T extends ScoredAttempt>(current: T | null, attempt: T): T {
+  if (!current) return attempt;
+  if (attempt.fixes < current.fixes) return attempt;
+  if (attempt.fixes === current.fixes && FORMAT_RANK[attempt.format] < FORMAT_RANK[current.format]) {
+    return attempt;
+  }
+  return current;
+}
+
+interface TokenMatch extends ScoredAttempt {
+  windowStart: number;
+  windowEnd: number;
+}
+
+function interpretToken(token: string): TokenMatch | null {
+  let best: TokenMatch | null = null;
+  for (let start = 0; start <= token.length - 7; start++) {
+    const attempts: TokenMatch[] = [];
+    const token7 = token.slice(start, start + 7);
+    for (const built of [buildAntiga(token7), buildMercosul(token7)]) {
+      if (built) attempts.push({ ...built, windowStart: start, windowEnd: start + 7 });
+    }
+    if (start <= token.length - 8) {
+      const built = buildCodigo(token.slice(start, start + 8));
+      if (built) attempts.push({ ...built, windowStart: start, windowEnd: start + 8 });
+    }
+    for (const attempt of attempts.filter((a) => a.fixes <= MAX_FIXES)) {
+      best = pickBetter(best, attempt);
     }
     if (best && best.fixes === 0) break;
   }
+  return best;
+}
 
-  if (!best) return null;
-  return { plate: best.plate, format: best.format };
+export function findPlateMatch(raw: string): PlateMatch | null {
+  // 1) palavras separadas: evita que a remoção de espaços cole trechos ("preto"+"VB518313")
+  //    e fabrica uma placa falsa a partir da fronteira entre palavras.
+  const tokens = raw
+    .toUpperCase()
+    .split(/[^A-Z0-9]+/)
+    .filter((t) => t.length > 0);
+  let offset = 0;
+  let best: { match: TokenMatch; offset: number } | null = null;
+  for (const token of tokens) {
+    const tokenOffset = offset;
+    offset += token.length;
+    if (token.length < 7) continue;
+    const match = interpretToken(token);
+    if (match) {
+      const candidate = { match, offset: tokenOffset };
+      if (!best || pickBetter(best.match, match) === match) best = candidate;
+      if (best.match.fixes === 0) break;
+    }
+  }
+  if (best) {
+    return {
+      plate: best.match.plate,
+      format: best.match.format,
+      fixes: best.match.fixes,
+      windowStart: best.offset + best.match.windowStart,
+      windowEnd: best.offset + best.match.windowEnd,
+    };
+  }
+
+  // 2) fallback: janela deslizante sobre o texto normalizado (OCR grudado, sem espaços)
+  const clean = normalizeOcrText(raw);
+  if (clean.length < 7) return null;
+  const match = interpretToken(clean);
+  if (!match) return null;
+  return {
+    plate: match.plate,
+    format: match.format,
+    fixes: match.fixes,
+    windowStart: match.windowStart,
+    windowEnd: match.windowEnd,
+  };
+}
+
+export function interpretPlateFromText(raw: string): PlateInterpretation | null {
+  const match = findPlateMatch(raw);
+  if (!match) return null;
+  return { plate: match.plate, format: match.format, fixes: match.fixes };
 }

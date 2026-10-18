@@ -1,4 +1,4 @@
-import { truncate, type WhatsAppMode } from '@quality10/shared';
+import { truncate, type MessageKind, type WhatsAppMode } from '@quality10/shared';
 import type { WorkerDb } from './db.js';
 import { errorMessage, type Logger } from './logger.js';
 
@@ -10,6 +10,8 @@ const SIMULATION_TARGET = 'simulation@g.us';
 export interface OutboxQuote {
   remoteJid: string;
   messageId: string;
+  participant: string | null;
+  message: Record<string, unknown>;
 }
 
 export interface OutboxTransport {
@@ -23,11 +25,19 @@ export interface RealSendSocket {
     content: { text: string },
     options?: {
       quoted?: {
-        key: { remoteJid: string; id: string; fromMe: boolean };
-        message: Record<string, never>;
+        key: { remoteJid: string; id: string; fromMe: boolean; participant?: string };
+        message: Record<string, unknown>;
       };
     },
   ): Promise<unknown>;
+}
+
+export function buildQuotedMessage(
+  kind: MessageKind,
+  body: string | null,
+): Record<string, unknown> {
+  if (kind === 'image') return { imageMessage: { caption: body ?? '' } };
+  return { conversation: body ?? '' };
 }
 
 export function createSimulationTransport(logger: Logger): OutboxTransport {
@@ -71,8 +81,13 @@ export function createRealTransport(
       const options = quote
         ? {
             quoted: {
-              key: { remoteJid: quote.remoteJid, id: quote.messageId, fromMe: false },
-              message: {} as Record<string, never>,
+              key: {
+                remoteJid: quote.remoteJid,
+                id: quote.messageId,
+                fromMe: false,
+                ...(quote.participant ? { participant: quote.participant } : {}),
+              },
+              message: quote.message,
             },
           }
         : undefined;
@@ -82,7 +97,9 @@ export function createRealTransport(
 }
 
 export function isQuoteRelatedError(error: unknown): boolean {
-  return /quote|quoted|context|stanza|not.?found|deleted|protocol|key/i.test(errorMessage(error));
+  return /quote|quoted|context|stanza|not.?found|deleted|protocol|key|not.?acceptable|406/i.test(
+    errorMessage(error),
+  );
 }
 
 export function isTransientError(error: unknown): boolean {
@@ -119,6 +136,7 @@ export async function processOutbox(
   let failed = 0;
 
   for (const item of items) {
+    let usedQuote = false;
     try {
       const settings = await db.getBusinessSettings();
       let target = settings.whatsappGroupJid ?? options.groupJidFallback ?? null;
@@ -132,14 +150,23 @@ export async function processOutbox(
       if (item.quotedMessageKey) {
         const quoted = await db.getMessageByKey(item.quotedMessageKey);
         if (quoted && quoted.messageId) {
-          quote = { remoteJid: target, messageId: quoted.messageId };
+          quote = {
+            remoteJid: quoted.chatJid,
+            messageId: quoted.messageId,
+            participant: quoted.senderId,
+            message: buildQuotedMessage(quoted.kind, quoted.body),
+          };
         }
       }
-      let usedQuote = quote !== null;
+      usedQuote = quote !== null;
       try {
         await transport.send(target, item.body, quote);
       } catch (sendError) {
         if (!quote || !isQuoteRelatedError(sendError)) throw sendError;
+        logger.warn('outbox_quote_retry', {
+          outboxId: item.id,
+          error: errorMessage(sendError),
+        });
         usedQuote = false;
         await transport.send(target, item.body, null);
       }
@@ -167,13 +194,21 @@ export async function processOutbox(
         await db.insertVehicleEvent(item.vehicleId, 'send_result', {
           simulated: transport.simulated,
           success: false,
-          quoted: false,
+          quoted: usedQuote,
           error: message,
           retryable,
         });
       }
       failed += 1;
-      logger.error('outbox_failed', { outboxId: item.id, error: message, retryable });
+      logger.error('outbox_failed', {
+        outboxId: item.id,
+        error: message,
+        retryable,
+        debug: JSON.stringify(
+          error,
+          (key, value) => (key === 'stack' ? undefined : value),
+        ).slice(0, 1000),
+      });
     }
   }
 

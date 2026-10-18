@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { type PlateFormat } from '@quality10/shared';
+import { PLATE_FORMATS, type PlateFormat } from '@quality10/shared';
 import {
   MockOcrEngine,
   TesseractOcrEngine,
@@ -10,7 +10,7 @@ import {
 const serviceResponseSchema = z.object({
   plate: z.string().nullable(),
   confidence: z.number().min(0).max(1),
-  format: z.enum(['mercosul', 'antiga']).nullable(),
+  format: z.enum(PLATE_FORMATS).nullable(),
   rawText: z.string(),
   engine: z.string(),
 });

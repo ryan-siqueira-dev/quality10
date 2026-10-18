@@ -296,7 +296,7 @@ export class MemoryDb implements WorkerDb {
       id: randomUUID(),
       vehicleId: null,
       quotedMessageKey: null,
-      body: 'Pronto ✅',
+      body: 'Pronto',
       status: 'pending',
       attempts: 0,
       maxAttempts: 5,

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidPlate } from './plate.js';
 import {
   CONNECTION_STATUSES,
   JOB_STATUSES,
@@ -26,8 +27,8 @@ export const plateInputSchema = z
   .trim()
   .max(32, 'Placa inválida')
   .transform((v) => v.toUpperCase().replace(/[^A-Z0-9]/g, ''))
-  .refine((v) => /^[A-Z]{3}[0-9][A-Z][0-9]{2}$/.test(v) || /^[A-Z]{3}[0-9]{4}$/.test(v), {
-    message: 'Formato de placa inválido (Mercosul: ABC1D23 ou antiga: ABC1234)',
+  .refine((v) => isValidPlate(v), {
+    message: 'Formato inválido (placa: ABC1D23/ABC1234 ou código: VB518313)',
   });
 
 export const statusChangeSchema = z.object({

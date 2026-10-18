@@ -31,7 +31,7 @@ export type WhatsAppMode = (typeof WHATSAPP_MODES)[number];
 export const RELATION_KINDS = ['photo', 'delivery_time', 'confirmation', 'related'] as const;
 export type RelationKind = (typeof RELATION_KINDS)[number];
 
-export const PLATE_FORMATS = ['mercosul', 'antiga'] as const;
+export const PLATE_FORMATS = ['mercosul', 'antiga', 'codigo'] as const;
 export type PlateFormat = (typeof PLATE_FORMATS)[number];
 
 export interface Profile {

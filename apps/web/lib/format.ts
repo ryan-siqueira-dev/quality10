@@ -8,7 +8,7 @@ import type {
   VehicleStatus,
   WhatsAppMode,
 } from '@quality10/shared';
-import { DEFAULT_TZ, formatInTz, minutesBetween, vehicleStatusSchema } from '@/lib/shared';
+import { DEFAULT_TZ, detectPlateFormat, formatInTz, minutesBetween, vehicleStatusSchema } from '@/lib/shared';
 
 export function formatDate(date: Date | null, tz: string = DEFAULT_TZ): string {
   if (!date) return '—';
@@ -65,6 +65,10 @@ export function plateStatusLabel(status: PlateStatus): string {
     case 'needs_review':
       return 'Revisão';
   }
+}
+
+export function plateKindLabel(plate: string | null | undefined): string {
+  return detectPlateFormat(plate ?? '') === 'codigo' ? 'Código' : 'Placa';
 }
 
 export function outboxStatusLabel(status: OutboxStatus): string {
