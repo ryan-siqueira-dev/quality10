@@ -6,6 +6,7 @@ import { formatPlate, safeDate } from '@/lib/shared';
 import { formatDateTime } from '@/lib/format';
 import { createClient } from '@/lib/supabase/server';
 import { PageHeader } from '@/components/page-header';
+import { ThemeToggle } from '@/components/theme-toggle';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
@@ -45,7 +46,7 @@ export default async function PublicViewerPage() {
     <div className="min-h-svh bg-background">
       <header className="sticky top-0 z-40 border-b border-border bg-header">
         <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <span className="flex size-8 items-center justify-center rounded-md bg-success-emphasis text-white">
               <CarFrontIcon className="size-5" aria-hidden />
             </span>
@@ -54,13 +55,18 @@ export default async function PublicViewerPage() {
               Visualização
             </Badge>
           </div>
-          <Link
-            href="/login"
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-sm font-medium text-fg-default transition-colors hover:bg-canvas-subtle"
-          >
-            <LogInIcon className="size-4" aria-hidden />
-            Acesso da equipe
-          </Link>
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            <ThemeToggle className="size-11 sm:size-10" />
+            <Link
+              href="/login"
+              aria-label="Acesso da equipe"
+              title="Acesso da equipe"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center gap-1.5 rounded-md border border-border px-2 text-sm font-medium text-fg-default transition-colors hover:bg-canvas-subtle sm:h-10 sm:w-auto sm:px-3"
+            >
+              <LogInIcon className="size-4" aria-hidden />
+              <span className="sr-only sm:not-sr-only">Acesso da equipe</span>
+            </Link>
+          </div>
         </div>
       </header>
 
