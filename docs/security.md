@@ -12,7 +12,10 @@ servidor.
 
 ## Supabase Auth e RLS
 
-- Login por e-mail/senha (Supabase Auth). Não há usuários ou senhas no código.
+- Login por e-mail/senha (Supabase Auth). O formulário não oferece cadastro; novas contas são criadas
+  manualmente pelo proprietário em **Authentication → Users**. Mantenha o provedor Email ativo para
+  login/recuperação e a opção de signup público desativada no projeto hospedado.
+- Não há usuários ou senhas no código.
 - Toda tabela tem RLS: leituras para `authenticated`; escritas conforme política; exclusão e
   configurações restritas a admin.
 - Operações críticas passam por RPCs `SECURITY DEFINER` (`mark_vehicle_ready`, `transition_vehicle`,
@@ -65,7 +68,6 @@ demais usuários pelo Dashboard e atribua papéis adequados.
 
 ## Após o primeiro administrador (produção)
 
-1. **Desabilite o cadastro aberto** no Supabase (Auth → Settings → `enable_signups = false`) e crie
-   usuários por convite/admin. Com signup aberto, qualquer pessoa da internet vira `operator`.
-2. Ative a confirmação de e-mail se mantiver signup.
-3. Revise os papéis periodicamente (tabela `profiles`).
+1. Mantenha o signup público desabilitado no Supabase Auth. Crie contas e atribua papéis pelo
+   Dashboard; com signup aberto, qualquer pessoa da internet pode criar uma conta `operator`.
+2. Revise os papéis periodicamente (tabela `profiles`).

@@ -38,13 +38,14 @@ gravação, a proteção contra autopromoção e a RPC de edição limitada.
 Antes do primeiro acesso:
 
 1. Defina o `Site URL` do Auth como a URL de produção e adicione a mesma origem à lista de redirects.
-2. O signup público está desabilitado. Crie o primeiro usuário em **Authentication → Users** no
-   Dashboard e marque o e-mail como confirmado.
+2. Mantenha o provedor **Email** habilitado para login e recuperação de senha, mas deixe novos
+   cadastros desabilitados. Crie o primeiro usuário em **Authentication → Users** no Dashboard e
+   marque o e-mail como confirmado.
 3. Promova esse usuário para `admin` no SQL Editor, como descrito em `docs/security.md`.
-4. Crie usuários adicionais pelo Dashboard; não habilite signup público para a operação.
+4. Crie todos os usuários adicionais pelo Dashboard; não habilite signup público para a operação.
 
-O `supabase/config.toml` mantém valores locais de desenvolvimento (localhost e signup local). Não
-rode `supabase config push` para produção sem revisar o diff; isso pode substituir as configurações
+O `supabase/config.toml` mantém valores locais de desenvolvimento (localhost e cadastro desabilitado).
+Não rode `supabase config push` para produção sem revisar o diff; isso pode substituir as configurações
 de Auth do domínio de produção.
 
 O plano Free pode pausar projetos com pouca atividade e não inclui backups automáticos. Exporte o

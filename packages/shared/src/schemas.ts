@@ -89,10 +89,6 @@ export const loginSchema = z.object({
   password: z.string().min(8).max(128),
 });
 
-export const signupSchema = loginSchema.extend({
-  fullName: z.string().trim().max(120).optional(),
-});
-
 export const simulateMessageSchema = z.object({
   senderName: z.string().trim().min(1).max(80),
   body: z.string().trim().max(1000).optional(),
