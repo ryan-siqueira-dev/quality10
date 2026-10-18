@@ -1,18 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
+import { anonymousRedirectPath, isRestrictedPath } from '@/lib/access';
 import { createProxyClient } from '@/lib/supabase/proxy';
-
-const PUBLIC_PATHS = new Set(['/login']);
-
-function isPublicPath(pathname: string): boolean {
-  if (PUBLIC_PATHS.has(pathname)) return true;
-  const lastSegment = pathname.split('/').pop() ?? '';
-  return lastSegment.includes('.');
-}
-
-function isRestrictedPath(pathname: string): boolean {
-  return pathname.startsWith('/configuracoes');
-}
 
 export default async function proxy(request: NextRequest) {
   const response = NextResponse.next({ request });
@@ -22,9 +11,10 @@ export default async function proxy(request: NextRequest) {
   } = await supabase.auth.getUser();
   const { pathname } = request.nextUrl;
 
-  if (!user && !isPublicPath(pathname)) {
+  const anonymousRedirect = user ? null : anonymousRedirectPath(pathname);
+  if (anonymousRedirect) {
     const url = request.nextUrl.clone();
-    url.pathname = '/login';
+    url.pathname = anonymousRedirect;
     url.search = '';
     return NextResponse.redirect(url);
   }
