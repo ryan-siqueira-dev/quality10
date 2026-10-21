@@ -256,6 +256,14 @@ function startRealConnection(
       auth: auth.state,
       printQRInTerminal: false,
       logger: createDecryptRateLimitedLogger(logger),
+      // Histórico completo desligado (pesado), mas é obrigatório aceitar a
+      // sincronização RECENT: é ela que dispara a sincronização de app-state e
+      // traz as sender keys dos grupos. Sem isso, em reconexões o socket pula a
+      // app-state sync, as mensagens do grupo não são descriptografadas (Bad MAC)
+      // e são perdidas. As mensagens antigas do histórico vão para
+      // messaging-history.set, então não são ingeridas.
+      syncFullHistory: false,
+      shouldSyncHistoryMessage: () => true,
     });
     socket = sock;
     sock.ev.on('creds.update', () => {
