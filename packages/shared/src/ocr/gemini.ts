@@ -8,12 +8,15 @@ export interface GeminiOcrOptions {
   model?: string;
   baseUrl?: string;
   timeoutMs?: number;
+  maxAttempts?: number;
+  retryBackoffMs?: number;
   fetchImpl?: typeof fetch;
 }
 
 export interface GeminiPlateReading {
   plate: string | null;
   confidence: number;
+  format: PlateFormat | null;
 }
 
 const DEFAULT_MODEL = 'gemini-2.5-flash';
@@ -23,13 +26,18 @@ const DEFAULT_TIMEOUT_MS = 30_000;
 // O modelo recebe a foto inteira e localiza a placa sozinho (sem recorte prévio).
 // Pedimos JSON para a leitura ser determinística (temperature 0) e fácil de validar.
 const GEMINI_PROMPT = [
-  'You read Brazilian vehicle license plates from photos.',
-  'Find the vehicle license plate in this image.',
-  'Brazilian plates are either Mercosul format (3 letters, 1 digit, 1 letter, 2 digits, e.g. ABC1D23)',
-  'or old format (3 letters, 4 digits, e.g. ABC1234).',
-  'Return only JSON: {"plate": <plate with no separators, uppercase letters/digits>, "confidence": <integer 0-100>}.',
+  'You are an expert at reading Brazilian license plates from photos.',
+  'Find the vehicle license plate in this image and transcribe it EXACTLY.',
+  'First identify the plate type by its APPEARANCE:',
+  '- MERCOSUL (most common today): has a blue "BRASIL / MERCOSUL" strip along the top.',
+  '  Characters: 3 letters, 1 digit, 1 letter, 2 digits (pattern L-L-L-N-L-N-N).',
+  '  The 5th character is ALWAYS a letter.',
+  '- OLD (antiga): no blue strip. Characters: 3 letters, 4 digits (pattern L-L-L-N-N-N-N).',
+  'Transcribe each character carefully. These look alike: letter I vs digit 1; letter O vs digit 0;',
+  'letter S vs digit 5; letter B vs digit 8; letter G vs digit 6; letter Z vs digit 2.',
+  'Return only JSON: {"plate": <uppercase, no spaces/dashes>, "format": "mercosul"|"antiga", "confidence": <integer 0-100>}.',
+  'If no plate is readable, return {"plate": null, "format": null, "confidence": 0}.',
   'If the plate is clearly legible, confidence must be 90-100.',
-  'If no plate is visible or you cannot read it reliably, return {"plate": null, "confidence": 0}.',
 ].join(' ');
 
 /** Detecta o MIME da imagem pelos bytes mágicos; WhatsApp envia majoritariamente JPEG. */
@@ -63,10 +71,21 @@ export function detectImageMime(buffer: Buffer): string {
 }
 
 /**
- * Valida a placa devolvida pelo modelo. Tentativa estrita primeiro (formato exato),
- * depois a interpretação tolerante (até 2 correções de caracteres) usada pelo Tesseract.
+ * Valida a placa devolvida pelo modelo. Quando o modelo identifica o formato pela
+ * faixa azul (confiável), forçamos essa interpretação — corrige o erro clássico de
+ * o OCR trocar a letra da 5ª casa Mercosul por um dígito (ex.: TPJ5I44 → TPJ5144).
+ * Sem formato, cai para a validação estrita e depois a interpretação tolerante.
  */
-export function resolvePlate(raw: string): { plate: string; format: PlateFormat } | null {
+export function resolvePlate(
+  raw: string,
+  preferFormat?: PlateFormat | null,
+): { plate: string; format: PlateFormat } | null {
+  if (preferFormat) {
+    const match = findPlateMatch(raw, preferFormat);
+    if (match && match.format === preferFormat) {
+      return { plate: match.plate, format: match.format };
+    }
+  }
   const strict = parsePlate(raw);
   if (strict) return strict;
   const match = findPlateMatch(raw);
@@ -103,10 +122,12 @@ export function parseModelJson(text: string): GeminiPlateReading {
   try {
     parsed = JSON.parse(cleaned);
   } catch {
-    return { plate: null, confidence: 0 };
+    return { plate: null, confidence: 0, format: null };
   }
-  if (typeof parsed !== 'object' || parsed === null) return { plate: null, confidence: 0 };
-  const record = parsed as { plate?: unknown; confidence?: unknown };
+  if (typeof parsed !== 'object' || parsed === null) {
+    return { plate: null, confidence: 0, format: null };
+  }
+  const record = parsed as { plate?: unknown; confidence?: unknown; format?: unknown };
   const plate =
     typeof record.plate === 'string' && record.plate.trim().length > 0 ? record.plate : null;
   const rawConfidence =
@@ -116,12 +137,32 @@ export function parseModelJson(text: string): GeminiPlateReading {
         ? Number(record.confidence)
         : 0;
   const confidence = Number.isFinite(rawConfidence) ? rawConfidence : 0;
-  return { plate, confidence };
+  const rawFormat = typeof record.format === 'string' ? record.format.toLowerCase() : null;
+  const format =
+    rawFormat === 'mercosul' || rawFormat === 'antiga' || rawFormat === 'codigo' ? rawFormat : null;
+  return { plate, confidence, format };
 }
 
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
 }
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// 429 (rate limit) e 5xx são transitórios: vale tentar de novo antes de desistir,
+// para não cair no fallback (Tesseract) por um instante de sobrecarga da API.
+function isTransientGeminiError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const match = /^gemini_http_(\d{3})$/.exec(error.message);
+  if (!match) return false;
+  const status = Number(match[1]);
+  return status === 429 || status >= 500;
+}
+
+const MAX_ATTEMPTS = 3;
+const RETRY_BACKOFF_MS = 500;
 
 export class GeminiOcrEngine implements OcrEngine {
   readonly name = 'gemini';
@@ -130,6 +171,8 @@ export class GeminiOcrEngine implements OcrEngine {
   private readonly model: string;
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
+  private readonly maxAttempts: number;
+  private readonly retryBackoffMs: number;
   private readonly fetchImpl: typeof fetch;
 
   constructor(options: GeminiOcrOptions) {
@@ -137,10 +180,26 @@ export class GeminiOcrEngine implements OcrEngine {
     this.model = options.model ?? DEFAULT_MODEL;
     this.baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/$/, '');
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.maxAttempts = Math.max(1, options.maxAttempts ?? MAX_ATTEMPTS);
+    this.retryBackoffMs = options.retryBackoffMs ?? RETRY_BACKOFF_MS;
     this.fetchImpl = options.fetchImpl ?? fetch;
   }
 
   async recognize(image: Buffer): Promise<OcrResult> {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < this.maxAttempts; attempt++) {
+      try {
+        return await this.recognizeOnce(image);
+      } catch (error) {
+        lastError = error;
+        if (!isTransientGeminiError(error) || attempt === this.maxAttempts - 1) throw error;
+        await sleep(this.retryBackoffMs * (attempt + 1));
+      }
+    }
+    throw lastError;
+  }
+
+  private async recognizeOnce(image: Buffer): Promise<OcrResult> {
     const mimeType = detectImageMime(image);
     const body = {
       contents: [
@@ -183,7 +242,7 @@ export class GeminiOcrEngine implements OcrEngine {
   }
 
   private toOcrResult(rawText: string, reading: GeminiPlateReading): OcrResult {
-    const resolved = reading.plate ? resolvePlate(reading.plate) : null;
+    const resolved = reading.plate ? resolvePlate(reading.plate, reading.format) : null;
     if (!resolved) {
       return {
         plate: null,

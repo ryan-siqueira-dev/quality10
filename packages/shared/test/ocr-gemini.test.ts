@@ -56,35 +56,56 @@ describe('resolvePlate', () => {
     expect(resolvePlate('ABC1D2O')?.plate).toBe('ABC1D20');
   });
 
+  it('força o formato indicado pelo modelo (corrige I↔1 na 5ª casa Mercosul)', () => {
+    // Caso real (foto 1): o modelo leu "TPJ5144" mas identificou o formato como mercosul
+    // pela faixa azul → a 5ª casa deve ser letra, virando TPJ5I44.
+    expect(resolvePlate('TPJ5144', 'mercosul')).toEqual({ plate: 'TPJ5I44', format: 'mercosul' });
+    // Uma antiga genuína continua antiga quando o modelo indica antiga.
+    expect(resolvePlate('ABC1234', 'antiga')).toEqual({ plate: 'ABC1234', format: 'antiga' });
+    // Sem formato, mantém o comportamento estrito (não força nada).
+    expect(resolvePlate('TPJ5144')).toEqual({ plate: 'TPJ5144', format: 'antiga' });
+  });
+
   it('rejeita ruído sem padrão de placa', () => {
     expect(resolvePlate('BREITKOPF')).toBeNull();
+    expect(resolvePlate('BREITKOPF', 'mercosul')).toBeNull();
     expect(resolvePlate('')).toBeNull();
   });
 });
 
 describe('parseModelJson', () => {
-  it('interpreta a saída JSON do modelo', () => {
-    expect(parseModelJson('{"plate":"TPJ5I44","confidence":95}')).toEqual({
+  it('interpreta a saída JSON do modelo, incluindo o formato', () => {
+    expect(parseModelJson('{"plate":"TPJ5I44","format":"mercosul","confidence":95}')).toEqual({
       plate: 'TPJ5I44',
       confidence: 95,
+      format: 'mercosul',
     });
   });
 
   it('remove cercas de markdown', () => {
     const text = '```json\n{"plate":"TPJ5I44","confidence":92}\n```';
-    expect(parseModelJson(text)).toEqual({ plate: 'TPJ5I44', confidence: 92 });
+    expect(parseModelJson(text)).toEqual({ plate: 'TPJ5I44', confidence: 92, format: null });
   });
 
   it('trata placa nula e confiança zero', () => {
-    expect(parseModelJson('{"plate":null,"confidence":0}')).toEqual({ plate: null, confidence: 0 });
-    expect(parseModelJson('{"plate":"","confidence":0}')).toEqual({ plate: null, confidence: 0 });
+    expect(parseModelJson('{"plate":null,"confidence":0}')).toEqual({
+      plate: null,
+      confidence: 0,
+      format: null,
+    });
+    expect(parseModelJson('{"plate":"","confidence":0}')).toEqual({
+      plate: null,
+      confidence: 0,
+      format: null,
+    });
   });
 
   it('cai para nulo em JSON inválido e aceita confiança como string', () => {
-    expect(parseModelJson('não é json')).toEqual({ plate: null, confidence: 0 });
+    expect(parseModelJson('não é json')).toEqual({ plate: null, confidence: 0, format: null });
     expect(parseModelJson('{"plate":"ABC1D23","confidence":"88"}')).toEqual({
       plate: 'ABC1D23',
       confidence: 88,
+      format: null,
     });
   });
 });
@@ -121,6 +142,19 @@ describe('GeminiOcrEngine.recognize', () => {
     });
   });
 
+  it('corrige a 5ª casa Mercosul quando o modelo indica o formato (caso real)', async () => {
+    // O modelo às vezes lê o "I" da 5ª casa como "1", mas identifica a faixa azul
+    // (format: mercosul). A resolução por formato deve restaurar a letra.
+    const engine = new GeminiOcrEngine({
+      apiKey: 'test-key',
+      fetchImpl: mockFetch(
+        geminiResponse('{"plate":"TPJ5144","format":"mercosul","confidence":98}'),
+      ),
+    });
+    const result = await engine.recognize(image);
+    expect(result).toMatchObject({ plate: 'TPJ5I44', format: 'mercosul', confidence: 0.98 });
+  });
+
   it('retorna placa nula quando o modelo não vê placa', async () => {
     const engine = new GeminiOcrEngine({
       apiKey: 'test-key',
@@ -142,9 +176,40 @@ describe('GeminiOcrEngine.recognize', () => {
     expect(result.rawText).toContain('BREITKOPF');
   });
 
-  it('lança erro em resposta HTTP de erro', async () => {
+  it('lança erro imediatamente em resposta HTTP não transitória', async () => {
     const engine = new GeminiOcrEngine({
       apiKey: 'test-key',
+      fetchImpl: mockFetch({}, { ok: false, status: 400 }),
+    });
+    await expect(engine.recognize(image)).rejects.toThrow('gemini_http_400');
+  });
+
+  it('repete em erro transitório (429) e recupera', async () => {
+    let calls = 0;
+    const fetchImpl = (async () => {
+      calls += 1;
+      if (calls === 1) return { ok: false, status: 429, json: async () => ({}) };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => geminiResponse('{"plate":"TPJ5I44","confidence":95}'),
+      };
+    }) as unknown as typeof fetch;
+    const engine = new GeminiOcrEngine({
+      apiKey: 'test-key',
+      retryBackoffMs: 0,
+      fetchImpl,
+    });
+    const result = await engine.recognize(image);
+    expect(result.plate).toBe('TPJ5I44');
+    expect(calls).toBe(2);
+  });
+
+  it('desiste após esgotar as tentativas em erro transitório', async () => {
+    const engine = new GeminiOcrEngine({
+      apiKey: 'test-key',
+      maxAttempts: 2,
+      retryBackoffMs: 0,
       fetchImpl: mockFetch({}, { ok: false, status: 429 }),
     });
     await expect(engine.recognize(image)).rejects.toThrow('gemini_http_429');
