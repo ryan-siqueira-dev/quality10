@@ -40,8 +40,7 @@ export function extractWaKind(message: WaMessageLike): MessageKind {
 export type IngestSkipReason = 'no_chat' | 'other_group' | 'from_me_text';
 
 export type IngestDecision =
-  | { ingest: true; reason: 'ok' | 'from_me_image' }
-  | { ingest: false; reason: IngestSkipReason };
+  { ingest: true; reason: 'ok' | 'from_me_image' } | { ingest: false; reason: IngestSkipReason };
 
 export interface IngestCandidate {
   fromMe: boolean;
@@ -63,4 +62,16 @@ export function decideIngest(
     return { ingest: false, reason: 'from_me_text' };
   }
   return { ingest: true, reason: message.fromMe ? 'from_me_image' : 'ok' };
+}
+
+/**
+ * Predicado para o hook `shouldIgnoreJid` do Baileys: descarta, já no socket,
+ * tudo que não for o grupo alvo — antes de qualquer download/processamento.
+ * Mantém a mesma lógica do decideIngest (sem grupo configurado, não ignora nada).
+ */
+export function makeShouldIgnoreJid(targetGroupJid: string | null): (jid: string) => boolean {
+  return (jid: string): boolean => {
+    if (!targetGroupJid) return false;
+    return jid !== targetGroupJid;
+  };
 }

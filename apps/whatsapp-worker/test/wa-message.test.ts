@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { decideIngest, extractWaBody, extractWaKind } from '../src/wa-message.js';
+import {
+  decideIngest,
+  extractWaBody,
+  extractWaKind,
+  makeShouldIgnoreJid,
+} from '../src/wa-message.js';
 
 const TESTEE = '120363411545082328@g.us';
 
@@ -57,6 +62,22 @@ describe('decideIngest', () => {
   });
 });
 
+describe('makeShouldIgnoreJid', () => {
+  it('mantém só o grupo alvo e descarta os demais', () => {
+    const shouldIgnore = makeShouldIgnoreJid(TESTEE);
+    expect(shouldIgnore(TESTEE)).toBe(false); // grupo alvo: não ignora
+    expect(shouldIgnore('120363291617130002@g.us')).toBe(true); // outro grupo
+    expect(shouldIgnore('554799210700@s.whatsapp.net')).toBe(true); // DM
+  });
+
+  it('sem grupo configurado, não ignora nada', () => {
+    const shouldIgnore = makeShouldIgnoreJid(null);
+    expect(shouldIgnore(TESTEE)).toBe(false);
+    expect(shouldIgnore('qualquer@g.us')).toBe(false);
+    expect(shouldIgnore('554799210700@s.whatsapp.net')).toBe(false);
+  });
+});
+
 describe('extractWaBody', () => {
   it('lê a legenda da imagem mesmo com conversation vazia (default do proto)', () => {
     const body = extractWaBody({
@@ -66,7 +87,9 @@ describe('extractWaBody', () => {
   });
 
   it('retorna null quando a imagem não tem legenda', () => {
-    expect(extractWaBody({ message: { conversation: '', imageMessage: { caption: '' } } })).toBeNull();
+    expect(
+      extractWaBody({ message: { conversation: '', imageMessage: { caption: '' } } }),
+    ).toBeNull();
     expect(extractWaBody({ message: { imageMessage: {} } })).toBeNull();
     expect(extractWaBody({ message: {} })).toBeNull();
     expect(extractWaBody({ message: null })).toBeNull();
@@ -75,9 +98,11 @@ describe('extractWaBody', () => {
 
   it('lê texto simples e extendedTextMessage', () => {
     expect(extractWaBody({ message: { conversation: 'Opa' } })).toBe('Opa');
-    expect(extractWaBody({ message: { conversation: '', extendedTextMessage: { text: 'entrega 11:30' } } })).toBe(
-      'entrega 11:30',
-    );
+    expect(
+      extractWaBody({
+        message: { conversation: '', extendedTextMessage: { text: 'entrega 11:30' } },
+      }),
+    ).toBe('entrega 11:30');
   });
 
   it('prefere conversation quando tem conteúdo', () => {
@@ -107,9 +132,13 @@ describe('extractWaBody', () => {
 
 describe('extractWaKind', () => {
   it('classifica imagem, texto e outros', () => {
-    expect(extractWaKind({ message: { conversation: '', imageMessage: { caption: 'x' } } })).toBe('image');
+    expect(extractWaKind({ message: { conversation: '', imageMessage: { caption: 'x' } } })).toBe(
+      'image',
+    );
     expect(extractWaKind({ message: { conversation: 'Opa' } })).toBe('text');
-    expect(extractWaKind({ message: { conversation: '', extendedTextMessage: { text: 'oi' } } })).toBe('text');
+    expect(
+      extractWaKind({ message: { conversation: '', extendedTextMessage: { text: 'oi' } } }),
+    ).toBe('text');
     expect(extractWaKind({ message: { conversation: '' } })).toBe('other');
     expect(extractWaKind({ message: { stickerMessage: {} } } as never)).toBe('other');
     expect(extractWaKind({ message: null })).toBe('other');

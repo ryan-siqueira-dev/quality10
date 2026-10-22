@@ -20,7 +20,7 @@ import {
   type OutboxTransport,
 } from './outbox.js';
 import { startSimulator, type SimulatorHandle } from './simulator.js';
-import { decideIngest, extractWaBody, extractWaKind } from './wa-message.js';
+import { decideIngest, extractWaBody, extractWaKind, makeShouldIgnoreJid } from './wa-message.js';
 
 type Socket = import('@whiskeysockets/baileys').WASocket;
 type WaMessage = import('@whiskeysockets/baileys').WAMessage;
@@ -264,6 +264,10 @@ function startRealConnection(
       // messaging-history.set, então não são ingeridas.
       syncFullHistory: false,
       shouldSyncHistoryMessage: () => true,
+      // Descarta no socket, antes de processar, tudo que não for o grupo alvo.
+      // Elimina a inundação de outros grupos (pessoais/arquivados) a cada reconexão
+      // e evita baixar/processar mídia que não interessa.
+      shouldIgnoreJid: makeShouldIgnoreJid(config.whatsappGroupJid),
     });
     socket = sock;
     sock.ev.on('creds.update', () => {
