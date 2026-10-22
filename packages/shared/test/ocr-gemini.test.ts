@@ -123,6 +123,22 @@ describe('extractGeminiText', () => {
     expect(extractGeminiText({})).toBe('');
     expect(extractGeminiText({ candidates: [] })).toBe('');
   });
+
+  it('ignora partes de raciocínio (thinking) do modelo', () => {
+    const payload = {
+      candidates: [
+        {
+          content: {
+            parts: [
+              { text: 'deixa eu olhar a placa...', thought: true },
+              { text: '{"plate":"TPJ5I44"}', thought: false },
+            ],
+          },
+        },
+      ],
+    };
+    expect(extractGeminiText(payload)).toBe('{"plate":"TPJ5I44"}');
+  });
 });
 
 describe('GeminiOcrEngine.recognize', () => {

@@ -101,6 +101,7 @@ export function extractGeminiText(payload: unknown): string {
   const parts = first?.content?.parts;
   if (!Array.isArray(parts)) return '';
   return parts
+    .filter((part) => (part as { thought?: unknown }).thought !== true)
     .map((part) => {
       const text = (part as { text?: unknown }).text;
       return typeof text === 'string' ? text : '';
