@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(14);
+select plan(19);
 
 select ok(
   to_regprocedure('public.list_public_vehicles()') is not null,
@@ -33,7 +33,7 @@ select is(
     where p.oid = 'public.list_public_vehicles()'::regprocedure
       and p.proargmodes[s.i] = 't'::"char"
   ),
-  'id,plate,status,received_at,predicted_delivery_at,completed_at',
+  'id,plate,status,photo_path,received_at,predicted_delivery_at,completed_at',
   'the public RPC returns only its allowlisted vehicle fields'
 );
 select ok(
@@ -84,6 +84,7 @@ insert into public.vehicles (
   id,
   plate,
   status,
+  photo_path,
   received_at,
   predicted_delivery_at,
   completed_at,
@@ -95,6 +96,7 @@ values
     '00000000-0000-4000-8000-000000000101',
     'PUB1D23',
     'waiting',
+    'pub-photo.jpg',
     now(),
     now() + interval '1 hour',
     null,
@@ -105,6 +107,7 @@ values
     '00000000-0000-4000-8000-000000000102',
     'PUB2D34',
     'ready',
+    'ready-photo.jpg',
     now() - interval '2 hours',
     now() - interval '1 hour',
     now() - interval '1 hour',
@@ -115,12 +118,38 @@ values
     '00000000-0000-4000-8000-000000000103',
     'PUB3D45',
     'ready',
+    'old-photo.jpg',
     now() - interval '2 days',
     now() - interval '2 days',
     now() - interval '2 days',
     'Funcionário interno',
     'Nota privada'
   );
+
+insert into storage.objects (bucket_id, name)
+values
+  ('vehicle-photos', 'pub-photo.jpg'),
+  ('vehicle-photos', 'ready-photo.jpg'),
+  ('vehicle-photos', 'old-photo.jpg'),
+  ('vehicle-photos', 'private-photo.jpg');
+
+select ok(
+  not (select buckets.public from storage.buckets where buckets.id = 'vehicle-photos'),
+  'the vehicle photo bucket stays private'
+);
+select ok(
+  to_regprocedure('public.is_public_vehicle_photo(text)') is not null
+    and (
+      select prosecdef
+      from pg_proc
+      where oid = 'public.is_public_vehicle_photo(text)'::regprocedure
+    ),
+  'the public-photo guard exists and runs with definer privileges'
+);
+select ok(
+  has_function_privilege('anon', 'public.is_public_vehicle_photo(text)', 'EXECUTE'),
+  'the public-photo guard is executable by anonymous visitors (required by storage RLS)'
+);
 
 set local role anon;
 select is(
@@ -144,6 +173,23 @@ select is(
   ),
   0::bigint,
   'anonymous visitors cannot see vehicles completed more than 24 hours ago'
+);
+select ok(
+  public.is_public_vehicle_photo('pub-photo.jpg')
+    and public.is_public_vehicle_photo('ready-photo.jpg')
+    and not public.is_public_vehicle_photo('old-photo.jpg')
+    and not public.is_public_vehicle_photo('private-photo.jpg')
+    and not public.is_public_vehicle_photo('missing-photo.jpg'),
+  'the public-photo guard matches only photos on the public board'
+);
+select is(
+  (
+    select array_agg(objects.name order by objects.name)
+    from storage.objects
+    where objects.bucket_id = 'vehicle-photos'
+  ),
+  array['pub-photo.jpg', 'ready-photo.jpg'],
+  'anonymous visitors can read only photos of vehicles on the public board'
 );
 reset role;
 
