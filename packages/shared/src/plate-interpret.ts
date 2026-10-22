@@ -116,10 +116,27 @@ function buildCodigo(token: string): ScoredAttempt | null {
 
 const FORMAT_RANK: Record<PlateFormat, number> = { antiga: 0, mercosul: 1, codigo: 2 };
 
-function pickBetter<T extends ScoredAttempt>(current: T | null, attempt: T): T {
+function pickBetter<T extends ScoredAttempt>(
+  current: T | null,
+  attempt: T,
+  preferFormat?: PlateFormat,
+): T {
   if (!current) return attempt;
+  // Quando o chamador indica o formato (ex.: placa Mercosul identificada pela faixa
+  // azul), preferimos esse formato mesmo que a alternativa precise de menos correções —
+  // desempata o caso clássico em que o OCR troca a letra da 5ª casa por um dígito.
+  if (preferFormat && attempt.format !== current.format) {
+    const attemptPreferred = attempt.format === preferFormat;
+    const currentPreferred = current.format === preferFormat;
+    if (attemptPreferred !== currentPreferred) {
+      return attemptPreferred ? attempt : current;
+    }
+  }
   if (attempt.fixes < current.fixes) return attempt;
-  if (attempt.fixes === current.fixes && FORMAT_RANK[attempt.format] < FORMAT_RANK[current.format]) {
+  if (
+    attempt.fixes === current.fixes &&
+    FORMAT_RANK[attempt.format] < FORMAT_RANK[current.format]
+  ) {
     return attempt;
   }
   return current;
@@ -130,7 +147,7 @@ interface TokenMatch extends ScoredAttempt {
   windowEnd: number;
 }
 
-function interpretToken(token: string): TokenMatch | null {
+function interpretToken(token: string, preferFormat?: PlateFormat): TokenMatch | null {
   let best: TokenMatch | null = null;
   for (let start = 0; start <= token.length - 7; start++) {
     const attempts: TokenMatch[] = [];
@@ -143,14 +160,14 @@ function interpretToken(token: string): TokenMatch | null {
       if (built) attempts.push({ ...built, windowStart: start, windowEnd: start + 8 });
     }
     for (const attempt of attempts.filter((a) => a.fixes <= MAX_FIXES)) {
-      best = pickBetter(best, attempt);
+      best = pickBetter(best, attempt, preferFormat);
     }
-    if (best && best.fixes === 0) break;
+    if (best && best.fixes === 0 && (!preferFormat || best.format === preferFormat)) break;
   }
   return best;
 }
 
-export function findPlateMatch(raw: string): PlateMatch | null {
+export function findPlateMatch(raw: string, preferFormat?: PlateFormat): PlateMatch | null {
   // 1) palavras separadas: evita que a remoção de espaços cole trechos ("preto"+"VB518313")
   //    e fabrica uma placa falsa a partir da fronteira entre palavras.
   const tokens = raw
@@ -163,11 +180,11 @@ export function findPlateMatch(raw: string): PlateMatch | null {
     const tokenOffset = offset;
     offset += token.length;
     if (token.length < 7) continue;
-    const match = interpretToken(token);
+    const match = interpretToken(token, preferFormat);
     if (match) {
       const candidate = { match, offset: tokenOffset };
-      if (!best || pickBetter(best.match, match) === match) best = candidate;
-      if (best.match.fixes === 0) break;
+      if (!best || pickBetter(best.match, match, preferFormat) === match) best = candidate;
+      if (best.match.fixes === 0 && (!preferFormat || best.match.format === preferFormat)) break;
     }
   }
   if (best) {
@@ -183,7 +200,7 @@ export function findPlateMatch(raw: string): PlateMatch | null {
   // 2) fallback: janela deslizante sobre o texto normalizado (OCR grudado, sem espaços)
   const clean = normalizeOcrText(raw);
   if (clean.length < 7) return null;
-  const match = interpretToken(clean);
+  const match = interpretToken(clean, preferFormat);
   if (!match) return null;
   return {
     plate: match.plate,

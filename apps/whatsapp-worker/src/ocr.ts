@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { PLATE_FORMATS, type PlateFormat } from '@quality10/shared';
 import {
+  FallbackOcrEngine,
+  GeminiOcrEngine,
   MockOcrEngine,
   TesseractOcrEngine,
   type OcrEngine,
@@ -51,13 +53,26 @@ export class ServiceOcrEngine implements OcrEngine {
 }
 
 export interface OcrEngineOptions {
-  ocrMode: 'internal' | 'service';
+  ocrMode: 'internal' | 'service' | 'gemini';
   ocrServiceUrl: string;
+  geminiApiKey?: string | null;
+  geminiModel?: string;
 }
 
 export function createOcrEngine(options: OcrEngineOptions): OcrEngine {
   if (options.ocrMode === 'service') {
     return new ServiceOcrEngine(options.ocrServiceUrl);
+  }
+  if (options.ocrMode === 'gemini') {
+    if (options.geminiApiKey) {
+      // Gemini lê a placa; se a API estiver fora do ar, o Tesseract evita perder a foto.
+      return new FallbackOcrEngine(
+        new GeminiOcrEngine({ apiKey: options.geminiApiKey, model: options.geminiModel }),
+        new TesseractOcrEngine(),
+      );
+    }
+    // Sem API key não dá para chamar o Gemini — mantém o Tesseract para não travar o worker.
+    return new TesseractOcrEngine();
   }
   return new TesseractOcrEngine();
 }

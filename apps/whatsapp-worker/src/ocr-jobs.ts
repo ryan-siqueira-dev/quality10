@@ -56,10 +56,21 @@ export async function processOcrJob(
         });
       }
     } else if (vehicle) {
-      await db.updateVehicle(vehicle.id, {
-        needsReview: true,
-        ocrConfidence: result.confidence,
-      });
+      if (result.plate !== null) {
+        // Mesmo abaixo do limiar, guarda a placa (com revisão) em vez de descartá-la.
+        await db.updateVehicle(vehicle.id, {
+          plate: normalizePlate(result.plate),
+          plateRaw: result.plate,
+          plateStatus: 'needs_review',
+          ocrConfidence: result.confidence,
+          needsReview: true,
+        });
+      } else {
+        await db.updateVehicle(vehicle.id, {
+          needsReview: true,
+          ocrConfidence: result.confidence,
+        });
+      }
     }
 
     await db.completeJob(job.id, {
