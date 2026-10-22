@@ -59,7 +59,7 @@ function buildJob(db: MemoryDb, messageId: string, mediaPath: string): JobRecord
 }
 
 describe('jobs de OCR', () => {
-  it('marca needs_review e grava ocr_confidence quando a confiança é baixa', async () => {
+  it('preenche a placa com needs_review quando a confiança é baixa', async () => {
     const { db, messageId, vehicleId } = await seedVehicleWithPhoto();
     const job = buildJob(db, messageId, 'photo-key.jpg');
 
@@ -80,7 +80,8 @@ describe('jobs de OCR', () => {
     const vehicle = db.vehicles.get(vehicleId);
     expect(vehicle?.needsReview).toBe(true);
     expect(vehicle?.ocrConfidence).toBe(0.4);
-    expect(vehicle?.plate).toBeNull();
+    expect(vehicle?.plate).toBe('ABC1234');
+    expect(vehicle?.plateStatus).toBe('needs_review');
     expect(db.jobs.get('job-1')?.status).toBe('done');
     expect(db.jobs.get('job-1')?.result).toMatchObject({ rawText: 'ABC1234', candidates: [] });
   });

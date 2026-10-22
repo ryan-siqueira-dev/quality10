@@ -233,6 +233,34 @@ export class MockOcrEngine implements OcrEngine {
   }
 }
 
+/**
+ * Tenta o motor primário e, apenas se ele lançar erro (indisponível/rede/auth),
+ * recorre ao motor de reserva. Um resultado sem placa do primário NÃO ativa o
+ * reserva, para não trocar uma leitura honesta por ruído do motor mais fraco.
+ */
+export class FallbackOcrEngine implements OcrEngine {
+  readonly name: string;
+
+  constructor(
+    private readonly primary: OcrEngine,
+    private readonly fallback: OcrEngine,
+  ) {
+    this.name = `${primary.name}+${fallback.name}`;
+  }
+
+  async recognize(image: Buffer): Promise<OcrResult> {
+    try {
+      return await this.primary.recognize(image);
+    } catch {
+      return await this.fallback.recognize(image);
+    }
+  }
+
+  async terminate(): Promise<void> {
+    await Promise.all([this.primary.terminate(), this.fallback.terminate()]);
+  }
+}
+
 export function makeOcrEngine(kind: 'tesseract' | 'mock' = 'tesseract'): OcrEngine {
   return kind === 'mock' ? new MockOcrEngine() : new TesseractOcrEngine();
 }

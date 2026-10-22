@@ -13,8 +13,10 @@ const envSchema = z
     WHATSAPP_ALLOW_REAL_SEND: z.enum(['true', 'false']).default('false'),
     WHATSAPP_GROUP_JID: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
     WHATSAPP_AUTH_DIR: z.string().trim().min(1).default('.wa-auth'),
-    OCR_MODE: z.enum(['internal', 'service']).default('internal'),
+    OCR_MODE: z.enum(['internal', 'service', 'gemini']).default('internal'),
     OCR_SERVICE_URL: z.string().url().default('http://127.0.0.1:8787'),
+    GEMINI_API_KEY: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+    GEMINI_MODEL: z.string().trim().min(1).default('gemini-2.5-flash'),
     SIMULATOR_ENABLED: z.enum(['true', 'false']).optional(),
     SIMULATOR_PORT: z.coerce.number().int().min(0).max(65535).default(8788),
     SIMULATOR_TOKEN: z.preprocess(emptyToUndefined, z.string().trim().min(8).optional()),
@@ -34,8 +36,10 @@ export interface WorkerConfig {
   allowRealSend: boolean;
   whatsappGroupJid: string | null;
   whatsappAuthDir: string;
-  ocrMode: 'internal' | 'service';
+  ocrMode: 'internal' | 'service' | 'gemini';
   ocrServiceUrl: string;
+  geminiApiKey: string | null;
+  geminiModel: string;
   simulatorEnabled: boolean;
   simulatorPort: number;
   simulatorToken: string | null;
@@ -76,6 +80,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     whatsappAuthDir: value.WHATSAPP_AUTH_DIR,
     ocrMode: value.OCR_MODE,
     ocrServiceUrl: value.OCR_SERVICE_URL,
+    geminiApiKey: value.GEMINI_API_KEY ?? null,
+    geminiModel: value.GEMINI_MODEL,
     simulatorEnabled: value.WHATSAPP_MODE === 'simulation' && simulatorRequested,
     simulatorPort: value.SIMULATOR_PORT,
     simulatorToken: value.SIMULATOR_TOKEN ?? null,

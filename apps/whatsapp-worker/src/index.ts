@@ -413,7 +413,12 @@ async function main(): Promise<void> {
   });
 
   const db = createSupabaseDb(config.supabaseUrl, config.supabaseServiceRoleKey);
-  const engine = createOcrEngine({ ocrMode: config.ocrMode, ocrServiceUrl: config.ocrServiceUrl });
+  const engine = createOcrEngine({
+    ocrMode: config.ocrMode,
+    ocrServiceUrl: config.ocrServiceUrl,
+    geminiApiKey: config.geminiApiKey,
+    geminiModel: config.geminiModel,
+  });
 
   let realConnection: Awaited<ReturnType<typeof startRealConnection>> | null = null;
   if (config.mode === 'simulation') {
