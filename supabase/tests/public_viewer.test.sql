@@ -33,7 +33,7 @@ select is(
     where p.oid = 'public.list_public_vehicles()'::regprocedure
       and p.proargmodes[s.i] = 't'::"char"
   ),
-  'id,plate,status,photo_path,received_at,predicted_delivery_at,completed_at',
+  'id,plate,vin_suffix,status,photo_path,received_at,predicted_delivery_at,completed_at',
   'the public RPC returns only its allowlisted vehicle fields'
 );
 select ok(
