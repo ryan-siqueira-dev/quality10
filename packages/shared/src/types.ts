@@ -99,6 +99,10 @@ export interface Vehicle {
   plate: string | null;
   plateRaw: string | null;
   plateStatus: PlateStatus;
+  vin: string | null;
+  vinSuffix: string | null;
+  model: string | null;
+  color: string | null;
   photoMessageId: string | null;
   photoPath: string | null;
   employeeId: string | null;

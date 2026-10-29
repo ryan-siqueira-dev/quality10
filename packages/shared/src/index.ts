@@ -6,5 +6,7 @@ export * from './dates.js';
 export * from './delivery-time.js';
 export * from './normalize.js';
 export * from './associate.js';
+export * from './vin.js';
+export * from './vehicle-list.js';
 export * from './reports.js';
 export * from './schemas.js';

@@ -21,6 +21,11 @@ export interface OcrResult {
   rawText: string;
   candidates: OcrCandidateResult[];
   engine: string;
+  /** Chassi completo (17 caracteres) com dígito verificador válido. Só motores que leem chassi. */
+  vin?: string | null;
+  /** Últimos 8 caracteres do chassi, quando só eles são legíveis (adesivo do vidro). */
+  vinSuffix?: string | null;
+  vinConfidence?: number;
 }
 
 export interface OcrEngine {

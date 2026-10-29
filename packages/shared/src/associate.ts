@@ -1,6 +1,11 @@
 import { extractDeliveryTime, extractDeliveryTimeCandidates } from './delivery-time.js';
-import { normalizePlate, parsePlate } from './plate.js';
+import { isVehicleList } from './vehicle-list.js';
 import { normalizeSenderName } from './normalize.js';
+import {
+  identifiersFromText,
+  sharesIdentifier,
+  type VehicleIdentifiers,
+} from './vin.js';
 import type { MessageKind } from './types.js';
 
 export interface IncomingMessage {
@@ -14,6 +19,7 @@ export interface IncomingMessage {
   mediaPath: string | null;
   quotedMessageKey: string | null;
   plateHint?: string | null;
+  vinHint?: string | null;
   ocrConfidence?: number | null;
 }
 
@@ -28,6 +34,8 @@ export interface VehicleCandidate {
   receivedAt: Date;
   predictedDeliveryAt: Date | null;
   plate: string | null;
+  vin: string | null;
+  vinSuffix: string | null;
   plateConfidence: number | null;
   ambiguous: boolean;
   reason: AssociationReason | null;
@@ -51,22 +59,19 @@ function sameSender(a: IncomingMessage, b: IncomingMessage): boolean {
   return false;
 }
 
-function messagePlate(msg: IncomingMessage): string | null {
-  if (msg.plateHint) {
-    const parsed = parsePlate(msg.plateHint);
-    return parsed?.plate ?? (normalizePlate(msg.plateHint) || null);
-  }
-  return null;
+function identifiersOf(msg: IncomingMessage): VehicleIdentifiers {
+  const fromBody = identifiersFromText(msg.body);
+  const fromHint = identifiersFromText([msg.plateHint, msg.vinHint].filter(Boolean).join(' '));
+  return {
+    plate: fromHint.plate ?? fromBody.plate,
+    vin: fromHint.vin ?? fromBody.vin,
+    vinSuffix: fromHint.vinSuffix ?? fromBody.vinSuffix,
+  };
 }
 
-function bodyPlate(msg: IncomingMessage): string | null {
-  if (!msg.body) return null;
-  const tokens = msg.body.toUpperCase().split(/[^A-Z0-9]+/);
-  for (const token of tokens) {
-    const parsed = parsePlate(token);
-    if (parsed) return parsed.plate;
-  }
-  return null;
+/** Lista de veículos (um chassi por linha) não é horário de entrega de uma foto. */
+function isDeliveryText(msg: IncomingMessage): boolean {
+  return msg.kind === 'text' && !isVehicleList(msg.body);
 }
 
 export function associateMessages(
@@ -79,7 +84,7 @@ export function associateMessages(
   const candidates: VehicleCandidate[] = [];
 
   const photos = sorted.filter((m) => m.kind === 'image');
-  const texts = sorted.filter((m) => m.kind === 'text');
+  const texts = sorted.filter(isDeliveryText);
 
   for (const photo of photos) {
     if (consumed.has(photo.messageKey)) continue;
@@ -92,6 +97,7 @@ export function associateMessages(
     const ownTimes = photo.body ? extractDeliveryTimeCandidates(photo.body) : [];
     const quoted = photo.quotedMessageKey ? byKey.get(photo.quotedMessageKey) : undefined;
     const quotingThis = texts.filter((t) => t.quotedMessageKey === photo.messageKey);
+    const photoIds = identifiersOf(photo);
 
     if (ownTimes.length > 0) {
       predictedDeliveryAt = extractDeliveryTime(photo.body ?? '', photo.ts, {
@@ -100,7 +106,7 @@ export function associateMessages(
       deliveryMessageKey = photo.messageKey;
       reason = 'same_message';
       if (ownTimes.length > 1) ambiguous = true;
-    } else if (quoted && quoted.kind === 'text') {
+    } else if (quoted && isDeliveryText(quoted)) {
       const times = extractDeliveryTimeCandidates(quoted.body ?? '');
       if (times.length > 0) {
         predictedDeliveryAt = extractDeliveryTime(quoted.body ?? '', quoted.ts, { tz: options.tz });
@@ -139,11 +145,9 @@ export function associateMessages(
             Math.abs(b.ts.getTime() - photo.ts.getTime()),
         );
 
-      const photoPlates = [messagePlate(photo), bodyPlate(photo)].filter(Boolean) as string[];
-      const plateMatched = windowCandidates.find((t) => {
-        const tPlate = bodyPlate(t);
-        return tPlate !== null && photoPlates.includes(tPlate);
-      });
+      const plateMatched = windowCandidates.find((t) =>
+        sharesIdentifier(photoIds, identifiersOf(t)),
+      );
 
       const chosen = plateMatched ?? windowCandidates[0];
       if (chosen) {
@@ -175,7 +179,9 @@ export function associateMessages(
       senderName: photo.senderName,
       receivedAt: photo.ts,
       predictedDeliveryAt,
-      plate: messagePlate(photo) ?? bodyPlate(photo),
+      plate: photoIds.plate,
+      vin: photoIds.vin,
+      vinSuffix: photoIds.vinSuffix,
       plateConfidence: photo.ocrConfidence ?? null,
       ambiguous,
       reason,

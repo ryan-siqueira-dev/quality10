@@ -1,6 +1,7 @@
 import { findPlateMatch } from '../plate-interpret.js';
 import { parsePlate } from '../plate.js';
 import type { PlateFormat } from '../types.js';
+import { vinFromReading } from '../vin.js';
 import type { OcrEngine, OcrResult } from './engine.js';
 
 export interface GeminiOcrOptions {
@@ -17,27 +18,39 @@ export interface GeminiPlateReading {
   plate: string | null;
   confidence: number;
   format: PlateFormat | null;
+  vin: string | null;
+  vinConfidence: number;
 }
 
 const DEFAULT_MODEL = 'gemini-2.5-flash';
 const DEFAULT_BASE_URL = 'https://generativelanguage.googleapis.com';
 const DEFAULT_TIMEOUT_MS = 30_000;
 
-// O modelo recebe a foto inteira e localiza a placa sozinho (sem recorte prévio).
+// O modelo recebe a foto inteira e localiza a placa e o chassi sozinho (sem recorte prévio).
 // Pedimos JSON para a leitura ser determinística (temperature 0) e fácil de validar.
 const GEMINI_PROMPT = [
-  'You are an expert at reading Brazilian license plates from photos.',
-  'Find the vehicle license plate in this image and transcribe it EXACTLY.',
-  'First identify the plate type by its APPEARANCE:',
+  'You are an expert at reading Brazilian vehicle identifiers from photos.',
+  'TASK 1 - license plate: find the vehicle license plate and transcribe it EXACTLY.',
+  'Identify the plate type by its APPEARANCE:',
   '- MERCOSUL (most common today): has a blue "BRASIL / MERCOSUL" strip along the top.',
   '  Characters: 3 letters, 1 digit, 1 letter, 2 digits (pattern L-L-L-N-L-N-N).',
   '  The 5th character is ALWAYS a letter.',
   '- OLD (antiga): no blue strip. Characters: 3 letters, 4 digits (pattern L-L-L-N-N-N-N).',
   'Transcribe each character carefully. These look alike: letter I vs digit 1; letter O vs digit 0;',
   'letter S vs digit 5; letter B vs digit 8; letter G vs digit 6; letter Z vs digit 2.',
-  'Return only JSON: {"plate": <uppercase, no spaces/dashes>, "format": "mercosul"|"antiga", "confidence": <integer 0-100>}.',
-  'If no plate is readable, return {"plate": null, "format": null, "confidence": 0}.',
-  'If the plate is clearly legible, confidence must be 90-100.',
+  'Never put a windshield sticker or a VIN in the plate field.',
+  'TASK 2 - chassis number (VIN): a 17-character identifier (letters except I, O, Q, plus digits)',
+  'printed on a label or engraved, or shown on a windshield sticker.',
+  'A windshield sticker usually shows only the LAST 8 characters of the VIN, for example VD665965,',
+  'often surrounded by asterisks (ignore the asterisks). Return the full VIN when it is fully legible;',
+  'otherwise return the last 8 characters when only those are legible.',
+  'Never guess a character: if it is not clearly legible, return null.',
+  'Return only JSON: {"plate": <uppercase, no spaces/dashes, or null>, "format": "mercosul"|"antiga"|null,',
+  '"confidence": <integer 0-100 for the plate>, "vin": <uppercase string or null>,',
+  '"vin_confidence": <integer 0-100 for the vin>}.',
+  'If the plate is not readable, return {"plate": null, "format": null, "confidence": 0}.',
+  'If no chassis is readable, return "vin": null and "vin_confidence": 0.',
+  'If a value is clearly legible, its confidence must be 90-100.',
 ].join(' ');
 
 /** Detecta o MIME da imagem pelos bytes mágicos; WhatsApp envia majoritariamente JPEG. */
@@ -114,6 +127,13 @@ export function extractGeminiText(payload: unknown): string {
  * de um LLM pode vir com cercas de markdown ou campos ausentes/fora de tipo.
  */
 export function parseModelJson(text: string): GeminiPlateReading {
+  const empty: GeminiPlateReading = {
+    plate: null,
+    confidence: 0,
+    format: null,
+    vin: null,
+    vinConfidence: 0,
+  };
   const cleaned = text
     .trim()
     .replace(/^```(?:json)?/i, '')
@@ -123,12 +143,18 @@ export function parseModelJson(text: string): GeminiPlateReading {
   try {
     parsed = JSON.parse(cleaned);
   } catch {
-    return { plate: null, confidence: 0, format: null };
+    return empty;
   }
   if (typeof parsed !== 'object' || parsed === null) {
-    return { plate: null, confidence: 0, format: null };
+    return empty;
   }
-  const record = parsed as { plate?: unknown; confidence?: unknown; format?: unknown };
+  const record = parsed as {
+    plate?: unknown;
+    confidence?: unknown;
+    format?: unknown;
+    vin?: unknown;
+    vin_confidence?: unknown;
+  };
   const plate =
     typeof record.plate === 'string' && record.plate.trim().length > 0 ? record.plate : null;
   const rawConfidence =
@@ -141,7 +167,15 @@ export function parseModelJson(text: string): GeminiPlateReading {
   const rawFormat = typeof record.format === 'string' ? record.format.toLowerCase() : null;
   const format =
     rawFormat === 'mercosul' || rawFormat === 'antiga' || rawFormat === 'codigo' ? rawFormat : null;
-  return { plate, confidence, format };
+  const vin = typeof record.vin === 'string' && record.vin.trim().length > 0 ? record.vin : null;
+  const rawVinConfidence =
+    typeof record.vin_confidence === 'number'
+      ? record.vin_confidence
+      : typeof record.vin_confidence === 'string'
+        ? Number(record.vin_confidence)
+        : 0;
+  const vinConfidence = Number.isFinite(rawVinConfidence) ? rawVinConfidence : 0;
+  return { plate, confidence, format, vin, vinConfidence };
 }
 
 function clamp01(value: number): number {
@@ -243,6 +277,13 @@ export class GeminiOcrEngine implements OcrEngine {
   }
 
   private toOcrResult(rawText: string, reading: GeminiPlateReading): OcrResult {
+    const vin = vinFromReading(reading.vin);
+    const hasVin = vin.vin !== null || vin.vinSuffix !== null;
+    const vinFields = {
+      vin: vin.vin,
+      vinSuffix: vin.vinSuffix,
+      vinConfidence: hasVin ? Math.round(clamp01(reading.vinConfidence / 100) * 100) / 100 : 0,
+    };
     const resolved = reading.plate ? resolvePlate(reading.plate, reading.format) : null;
     if (!resolved) {
       return {
@@ -252,6 +293,7 @@ export class GeminiOcrEngine implements OcrEngine {
         rawText,
         candidates: [],
         engine: this.name,
+        ...vinFields,
       };
     }
     return {
@@ -261,6 +303,7 @@ export class GeminiOcrEngine implements OcrEngine {
       rawText,
       candidates: [],
       engine: this.name,
+      ...vinFields,
     };
   }
 

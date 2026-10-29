@@ -98,6 +98,7 @@ export const simulateMessageSchema = z.object({
     .regex(/^([01]?[0-9]|2[0-3]):[0-5][0-9]$/)
     .optional(),
   plate: z.string().trim().max(8).optional(),
+  vin: z.string().trim().max(20).optional(),
   imageBase64: z.string().max(14_000_000).optional(),
 });
 

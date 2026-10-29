@@ -75,7 +75,7 @@ describe('resolvePlate', () => {
 
 describe('parseModelJson', () => {
   it('interpreta a saída JSON do modelo, incluindo o formato', () => {
-    expect(parseModelJson('{"plate":"TPJ5I44","format":"mercosul","confidence":95}')).toEqual({
+    expect(parseModelJson('{"plate":"TPJ5I44","format":"mercosul","confidence":95}')).toMatchObject({
       plate: 'TPJ5I44',
       confidence: 95,
       format: 'mercosul',
@@ -84,16 +84,16 @@ describe('parseModelJson', () => {
 
   it('remove cercas de markdown', () => {
     const text = '```json\n{"plate":"TPJ5I44","confidence":92}\n```';
-    expect(parseModelJson(text)).toEqual({ plate: 'TPJ5I44', confidence: 92, format: null });
+    expect(parseModelJson(text)).toMatchObject({ plate: 'TPJ5I44', confidence: 92, format: null });
   });
 
   it('trata placa nula e confiança zero', () => {
-    expect(parseModelJson('{"plate":null,"confidence":0}')).toEqual({
+    expect(parseModelJson('{"plate":null,"confidence":0}')).toMatchObject({
       plate: null,
       confidence: 0,
       format: null,
     });
-    expect(parseModelJson('{"plate":"","confidence":0}')).toEqual({
+    expect(parseModelJson('{"plate":"","confidence":0}')).toMatchObject({
       plate: null,
       confidence: 0,
       format: null,
@@ -101,8 +101,8 @@ describe('parseModelJson', () => {
   });
 
   it('cai para nulo em JSON inválido e aceita confiança como string', () => {
-    expect(parseModelJson('não é json')).toEqual({ plate: null, confidence: 0, format: null });
-    expect(parseModelJson('{"plate":"ABC1D23","confidence":"88"}')).toEqual({
+    expect(parseModelJson('não é json')).toMatchObject({ plate: null, confidence: 0, format: null });
+    expect(parseModelJson('{"plate":"ABC1D23","confidence":"88"}')).toMatchObject({
       plate: 'ABC1D23',
       confidence: 88,
       format: null,
@@ -280,5 +280,52 @@ describe('FallbackOcrEngine', () => {
     const result = await engine.recognize(image);
     expect(result.engine).toBe('primary');
     expect(result.plate).toBeNull();
+  });
+});
+
+describe('GeminiOcrEngine chassi (VIN)', () => {
+  const image = Buffer.from([0xff, 0xd8, 0xff, 0xe0]);
+
+  it('lê placa e chassi completo válido na mesma resposta', async () => {
+    const engine = new GeminiOcrEngine({
+      apiKey: 'test-key',
+      fetchImpl: mockFetch(
+        geminiResponse(
+          '{"plate":"TPJ5I44","format":"mercosul","confidence":95,"vin":"LVUGTBHD6VD030171","vin_confidence":93}',
+        ),
+      ),
+    });
+    const result = await engine.recognize(image);
+    expect(result).toMatchObject({
+      plate: 'TPJ5I44',
+      vin: 'LVUGTBHD6VD030171',
+      vinSuffix: 'VD030171',
+      vinConfidence: 0.93,
+    });
+  });
+
+  it('descarta chassi com dígito verificador inválido, sem inventar', async () => {
+    const engine = new GeminiOcrEngine({
+      apiKey: 'test-key',
+      fetchImpl: mockFetch(geminiResponse('{"plate":null,"confidence":0,"vin":"LVUGTBHD5VD030171","vin_confidence":90}')),
+    });
+    const result = await engine.recognize(image);
+    expect(result).toMatchObject({ plate: null, vin: null, vinSuffix: null, vinConfidence: 0 });
+  });
+
+  it('aceita só o sufixo de 8 caracteres do adesivo do vidro', async () => {
+    const engine = new GeminiOcrEngine({
+      apiKey: 'test-key',
+      fetchImpl: mockFetch(geminiResponse('{"plate":null,"confidence":0,"vin":"*VD665965*","vin_confidence":91}')),
+    });
+    const result = await engine.recognize(image);
+    expect(result).toMatchObject({ vin: null, vinSuffix: 'VD665965', vinConfidence: 0.91 });
+  });
+
+  it('parseModelJson devolve chassi nulo quando o modelo não informa', () => {
+    expect(parseModelJson('{"plate":"ABC1D23","confidence":90}')).toMatchObject({
+      vin: null,
+      vinConfidence: 0,
+    });
   });
 });
