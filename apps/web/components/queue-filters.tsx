@@ -91,8 +91,8 @@ export function QueueFilters({ initialFilters }: QueueFiltersProps) {
           aria-hidden
         />
         <Input
-          aria-label="Buscar por placa"
-          placeholder="Buscar placa…"
+          aria-label="Buscar por placa ou chassi"
+          placeholder="Buscar placa ou chassi…"
           className="ps-8"
           value={plate}
           onChange={(event) => setPlate(event.target.value)}

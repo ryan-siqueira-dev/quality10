@@ -46,6 +46,10 @@ export interface VehicleRow {
   plate: string | null;
   plate_raw: string | null;
   plate_status: 'confirmed' | 'ocr' | 'unknown' | 'needs_review';
+  vin: string | null;
+  vin_suffix: string | null;
+  model: string | null;
+  color: string | null;
   photo_message_id: string | null;
   photo_path: string | null;
   employee_id: string | null;

@@ -11,6 +11,7 @@ import {
   formatTime,
   plateKindLabel,
   plateStatusLabel,
+  vehicleIdentifier,
   waitLabel,
   type DeliveryTone,
 } from '@/lib/format';
@@ -45,7 +46,11 @@ export async function QueueSection({ filters, settings }: QueueSectionProps) {
     .limit(50);
 
   if (filters.status) query = query.eq('status', filters.status);
-  if (filters.plate) query = query.ilike('plate', `%${filters.plate}%`);
+  // O termo vai dentro de uma expressão PostgREST: remove os caracteres que quebram a sintaxe.
+  const term = filters.plate?.replace(/[%_*,()"]/g, '').trim();
+  if (term) {
+    query = query.or(`plate.ilike.*${term}*,vin.ilike.*${term}*,vin_suffix.ilike.*${term}*`);
+  }
   if (range.start) query = query.gte('received_at', range.start);
   if (range.end) query = query.lt('received_at', range.end);
   if (filters.needsReview === true) query = query.eq('needs_review', true);
@@ -139,7 +144,7 @@ export async function QueueSection({ filters, settings }: QueueSectionProps) {
                   href={`/veiculos/${vehicle.id}`}
                   className="text-sm font-semibold text-fg-default transition-colors hover:text-accent-fg hover:underline"
                 >
-                  {vehicle.plate ? formatPlate(vehicle.plate) : 'Placa não identificada'}
+                  {vehicleIdentifier(vehicle)}
                 </Link>
                 {vehicle.notes ? (
                   <span className="max-w-64 truncate text-sm text-fg-muted">— {vehicle.notes}</span>
@@ -149,6 +154,7 @@ export async function QueueSection({ filters, settings }: QueueSectionProps) {
                 ) : null}
                 {tone === 'late' ? <Badge variant="destructive">Atraso</Badge> : null}
                 {vehicle.needsReview ? <Badge variant="attention">Revisão pendente</Badge> : null}
+                {vehicle.photoPath ? null : <Badge variant="neutral">Sem foto</Badge>}
               </div>
               <div className="flex flex-wrap items-center text-xs text-fg-muted [&>span+span]:before:mx-2 [&>span+span]:before:text-fg-subtle [&>span+span]:before:content-['·']">
                 <span>

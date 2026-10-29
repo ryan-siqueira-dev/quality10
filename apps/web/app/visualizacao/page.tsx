@@ -17,6 +17,7 @@ export const metadata: Metadata = {
 interface PublicVehicleRow {
   id: string;
   plate: string | null;
+  vin_suffix: string | null;
   status: VehicleStatus;
   photo_path: string | null;
   received_at: string;
@@ -137,7 +138,11 @@ export default async function PublicViewerPage() {
                     )}
                     <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
                       <h2 className="text-sm font-semibold text-fg-default">
-                        {vehicle.plate ? formatPlate(vehicle.plate) : 'Placa não identificada'}
+                        {vehicle.plate
+                          ? formatPlate(vehicle.plate)
+                          : vehicle.vin_suffix
+                            ? `Chassi final ${vehicle.vin_suffix}`
+                            : 'Sem identificação'}
                       </h2>
                       <Badge variant={STATUS_VARIANT[vehicle.status]}>
                         {STATUS_LABEL[vehicle.status]}

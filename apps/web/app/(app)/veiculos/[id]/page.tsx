@@ -33,6 +33,7 @@ import {
   plateStatusLabel,
   relationLabel,
   truncate,
+  vehicleIdentifier,
 } from '@/lib/format';
 import { Badge } from '@/components/ui/badge';
 import { PageHeader } from '@/components/page-header';
@@ -41,6 +42,7 @@ import { DeleteVehicleButton } from '@/components/vehicle/delete-vehicle-button'
 import { DetailsForm } from '@/components/vehicle/details-form';
 import { OutboxPanel, type OutboxView } from '@/components/vehicle/outbox-panel';
 import { PlateForm } from '@/components/vehicle/plate-form';
+import { VinForm } from '@/components/vehicle/vin-form';
 import { StatusActions } from '@/components/vehicle/status-actions';
 import { cn } from 'cn';
 
@@ -97,12 +99,16 @@ function MetaRow({ label, children }: { label: string; children: React.ReactNode
 const EVENT_TONE: Record<string, string> = {
   status_changed: 'bg-accent-subtle text-accent-fg',
   plate_corrected: 'bg-done-subtle text-done',
+  vin_corrected: 'bg-done-subtle text-done',
+  vehicle_list_updated: 'bg-accent-subtle text-accent-fg',
   send_retry_requested: 'bg-attention-subtle text-attention',
 };
 
 const EVENT_ICON: Record<string, LucideIcon> = {
   status_changed: ArrowRightLeftIcon,
   plate_corrected: PencilIcon,
+  vin_corrected: PencilIcon,
+  vehicle_list_updated: ArrowRightLeftIcon,
   send_retry_requested: RefreshCwIcon,
 };
 
@@ -235,7 +241,7 @@ export default async function VehiclePage({
         </Link>
 
         <PageHeader
-          title={vehicle.plate ? formatPlate(vehicle.plate) : 'Veículo sem placa'}
+          title={vehicleIdentifier(vehicle)}
           actions={
             <>
               <StatusDot status={vehicle.status} />
@@ -395,6 +401,16 @@ export default async function VehiclePage({
                     <PlateForm vehicleId={vehicle.id} currentPlate={vehicle.plate} />
                   </div>
                 </MetaRow>
+                <MetaRow label="Chassi">
+                  <p>
+                    {vehicle.vin ?? (vehicle.vinSuffix ? `final ${vehicle.vinSuffix}` : 'não identificado')}
+                  </p>
+                  <div className="mt-2">
+                    <VinForm vehicleId={vehicle.id} currentVin={vehicle.vin} />
+                  </div>
+                </MetaRow>
+                <MetaRow label="Modelo">{vehicle.model ?? '—'}</MetaRow>
+                <MetaRow label="Cor">{vehicle.color ?? '—'}</MetaRow>
                 <MetaRow label="Funcionário">{vehicle.employeeName ?? '—'}</MetaRow>
                 <MetaRow label="Entrada">
                   {formatDateTime(vehicle.receivedAt, settings.timezone)}
@@ -411,7 +427,11 @@ export default async function VehiclePage({
 
             <Panel
               title="Envio WhatsApp"
-              description={`Status do envio: ${sendStatusLabel(vehicle.whatsappSendStatus)}`}
+              description={
+                vehicle.photoPath
+                  ? `Status do envio: ${sendStatusLabel(vehicle.whatsappSendStatus)}`
+                  : 'Sem foto individual: este veículo não recebe resposta de pronto.'
+              }
             >
               <OutboxPanel items={outboxItems} timezone={settings.timezone} />
             </Panel>

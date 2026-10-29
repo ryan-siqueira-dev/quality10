@@ -8,7 +8,14 @@ import type {
   VehicleStatus,
   WhatsAppMode,
 } from '@quality10/shared';
-import { DEFAULT_TZ, detectPlateFormat, formatInTz, minutesBetween, vehicleStatusSchema } from '@/lib/shared';
+import {
+  DEFAULT_TZ,
+  detectPlateFormat,
+  formatInTz,
+  formatPlate,
+  minutesBetween,
+  vehicleStatusSchema,
+} from '@/lib/shared';
 
 export function formatDate(date: Date | null, tz: string = DEFAULT_TZ): string {
   if (!date) return '—';
@@ -182,6 +189,18 @@ function parseStatus(value: unknown): VehicleStatus | null {
   return parsed.success ? parsed.data : null;
 }
 
+/** Identificador exibido para o veículo: placa, ou o sufixo do chassi (o que aparece no vidro). */
+export function vehicleIdentifier(vehicle: {
+  plate: string | null;
+  vin: string | null;
+  vinSuffix: string | null;
+}): string {
+  if (vehicle.plate) return formatPlate(vehicle.plate);
+  const suffix = vehicle.vinSuffix ?? vehicle.vin?.slice(-8) ?? null;
+  if (suffix) return `Chassi final ${suffix}`;
+  return 'Sem identificação';
+}
+
 export function eventLabel(type: string, payload: Record<string, unknown>): string {
   const from = parseStatus(payload.from);
   const to = parseStatus(payload.to);
@@ -192,6 +211,14 @@ export function eventLabel(type: string, payload: Record<string, unknown>): stri
       return 'Status alterado';
     case 'plate_corrected':
       return `Placa corrigida: ${String(payload.from ?? '—')} → ${String(payload.to ?? '—')}`;
+    case 'vin_corrected':
+      return `Chassi corrigido: ${String(payload.from ?? '—')} → ${String(payload.to ?? '—')}`;
+    case 'vehicle_list_updated':
+      return 'Atualizado pela lista de entregas';
+    case 'vehicle_created':
+      return payload.source === 'list'
+        ? 'Criado pela lista de entregas'
+        : type;
     case 'send_retry_requested':
       return 'Reenvio de WhatsApp solicitado';
     default:
