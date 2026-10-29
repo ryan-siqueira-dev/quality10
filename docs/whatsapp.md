@@ -36,9 +36,12 @@ A trava é dupla: envio real só ocorre com **as duas** variáveis ativas.
    envio com um veículo de teste (via simulador ou mensagem real de teste).
 
 Para descobrir o JID do grupo: ao conectar, o worker imprime no terminal a lista de grupos da conta
-(JID + nome). Também é possível observar `whatsapp_messages.chat_jid` de mensagens recebidas (grupos
-terminam em `@g.us`). Copie o valor para `business_settings.whatsapp_group_jid` (tela
-Configurações) ou para `WHATSAPP_GROUP_JID`.
+(JID + nome) e grava em `groups.json`. Com `WHATSAPP_GROUP_NAME` (ex.: `OMODA LAVACAO`), o próprio
+worker localiza o grupo nessa lista a cada conexão e grava o JID em
+`business_settings.whatsapp_group_jid`. A busca ignora acentos, pontuação e caixa, e só aceita uma
+correspondência: nome ausente ou repetido gera o log `wa_group_unresolved` e o worker não ingere nem
+envia nada até a próxima conexão resolver o grupo. Sem `WHATSAPP_GROUP_NAME`, use o JID direto em
+`WHATSAPP_GROUP_JID` ou na tela Configurações.
 
 ## Persistência da sessão
 
@@ -77,9 +80,25 @@ curl -s localhost:8788/simulate/incoming -H 'content-type: application/json' -d 
 A mensagem vira `whatsapp_messages` + `vehicles` + jobs de OCR exatamente como uma mensagem real.
 Não é dado fictício de métrica: é o caminho de ingestão operando sem transporte.
 
+## Lista de veículos em texto
+
+- Uma mensagem de texto com linhas `CHASSI DATA HORÁRIO - MODELO COR` cria um veículo por linha,
+  **sem foto**. Ex.: `LVUGTBHD6VD030171 30/10/2026 09:00 - OMODA PRATA`.
+- Linhas sem data usam o dia do cabeçalho (`ENTREGA DE SEXTA`, `ENTREGA DE SABADO`), na próxima
+  ocorrência a partir da data da mensagem. Sem data nem cabeçalho, vale o horário do dia.
+- Observações após outro hífen (ex.: `ESTA NO SHOWROOM`) ficam em `vehicles.notes`.
+- Chassi com dígito verificador inválido entra com `needs_review = true`.
+- Reenviar a mesma lista atualiza os veículos existentes e não duplica.
+- A lista nunca é tratada como horário de entrega de uma foto.
+- A foto individual completa o cadastro: pelo chassi da legenda, pelo sufixo do vidro (via OCR) ou
+  pela placa.
+
 ## Envio do `Pronto`
 
 - Texto: `Pronto` (fixo, igual ao que o funcionário envia no grupo real).
+- Só é enviado para veículo com **foto individual**. Veículo que entrou por lista de texto, sem
+  foto, muda de status normalmente, mas não gera resposta. Quando a foto chega e vincula ao veículo,
+  ele passa a ser elegível e a citação é a própria foto.
 - A citação da mensagem original usa o `message_id` registrado na ingestão; se a citação não for
   possível, o envio segue sem citação e o fato fica registrado no evento.
 - Se a citação falhar em modo real, o worker tenta uma vez sem citação e registra `quoted:false`.

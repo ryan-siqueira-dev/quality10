@@ -67,7 +67,9 @@ Valores iniciais do worker:
 - `WHATSAPP_MODE=real`
 - `WHATSAPP_ALLOW_REAL_SEND=true`
 - `SIMULATOR_ENABLED=false`
-- `OCR_MODE=internal`
+- `OCR_MODE=gemini`
+- `GEMINI_API_KEY` — chave da API Gemini (secreta, mesmo cuidado do `SUPABASE_SECRET_KEY`)
+- `WHATSAPP_GROUP_NAME=OMODA LAVACAO` — o worker localiza o JID do grupo sozinho ao conectar
 - `WHATSAPP_AUTH_DIR=/var/lib/quality10/wa-auth`
 - `POLL_INTERVAL_MS=5000`
 

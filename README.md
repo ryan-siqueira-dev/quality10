@@ -13,7 +13,7 @@ concluído. Inclui relatórios de produtividade com exportação em PDF/CSV.
   correções auditáveis.
 - **Fila de saída (outbox)**: a conclusão nunca se perde por falha no WhatsApp; o envio é
   idempotente, com tentativas e reenvio manual.
-- **OCR de placas**: pipeline TypeScript (sharp + tesseract.js) com validação Mercosul/antiga,
+- **OCR de placas e chassi**: IA (Gemini) como leitura principal, tesseract.js como reserva; validação Mercosul/antiga e chassi (ISO 3779),
   confiança e revisão manual quando baixa.
 - **Relatórios**: diário, semanal, mensal e semestral com pontualidade, médias, comparações e
   gráficos — todos calculados sobre dados reais do banco.
@@ -99,7 +99,7 @@ curl -s localhost:8788/simulate/incoming -H 'content-type: application/json' -d 
 Consulte `.env.example` na raiz e os `.env.example` de cada app. Resumo:
 
 - **Web**: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
-- **Worker**: `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `WHATSAPP_MODE`, `WHATSAPP_ALLOW_REAL_SEND`, `WHATSAPP_GROUP_JID`, `WHATSAPP_AUTH_DIR`, `OCR_MODE`, `OCR_SERVICE_URL`, `SIMULATOR_ENABLED`, `SIMULATOR_PORT`, `HEALTH_HOST`, `HEALTH_PORT`, `POLL_INTERVAL_MS`
+- **Worker**: `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `WHATSAPP_MODE`, `WHATSAPP_ALLOW_REAL_SEND`, `WHATSAPP_GROUP_NAME`, `WHATSAPP_GROUP_JID`, `WHATSAPP_AUTH_DIR`, `OCR_MODE`, `GEMINI_API_KEY`, `OCR_SERVICE_URL`, `SIMULATOR_ENABLED`, `SIMULATOR_PORT`, `HEALTH_HOST`, `HEALTH_PORT`, `POLL_INTERVAL_MS`
 - **OCR**: `OCR_PORT`, `OCR_HOST`, `OCR_ENGINE`, `OCR_MAX_BYTES`
 
 Nunca commite valores reais. `.env` está no `.gitignore`.
