@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage as ServerRequest, type ServerRespons
 import { z } from 'zod';
 import {
   parsePlate,
+  parseVin,
   simulateMessageSchema,
   type IncomingMessage,
   type WhatsAppMode,
@@ -110,6 +111,9 @@ async function handleSimulateIncoming(
   if (parsed.plate !== undefined && !parsePlate(parsed.plate)) {
     throw new Error('invalid_plate');
   }
+  if (parsed.vin !== undefined && !parseVin(parsed.vin)) {
+    throw new Error('invalid_vin');
+  }
   const trimmedBody = parsed.body?.trim() ?? '';
   const bodyText =
     trimmedBody.length > 0 ? trimmedBody : parsed.deliveryTime ? `entrega ${parsed.deliveryTime}` : null;
@@ -125,6 +129,7 @@ async function handleSimulateIncoming(
 
   let mediaPath: string | null = null;
   let plateHint: string | null = parsed.plate ?? null;
+  let vinHint: string | null = parsed.vin ?? null;
   let ocrConfidence: number | null = null;
   if (typeof imageBase64 === 'string' && imageBase64.length > 0) {
     const image = Buffer.from(imageBase64, 'base64');
@@ -133,10 +138,13 @@ async function handleSimulateIncoming(
     }
     mediaPath = photoObjectPath(messageKey);
     await options.db.uploadStorage(PHOTO_BUCKET, mediaPath, image, 'image/jpeg');
-    if (plateHint === null) {
+    if (plateHint === null || vinHint === null) {
       const result = await options.engine.recognize(image);
-      plateHint = result.plate;
-      ocrConfidence = result.confidence;
+      if (plateHint === null) {
+        plateHint = result.plate;
+        ocrConfidence = result.confidence;
+      }
+      vinHint ??= result.vin ?? result.vinSuffix ?? null;
     }
   }
 
@@ -151,6 +159,7 @@ async function handleSimulateIncoming(
     mediaPath,
     quotedMessageKey: null,
     plateHint,
+    vinHint,
     ocrConfidence,
   };
 

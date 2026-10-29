@@ -48,10 +48,20 @@ export interface MessageInsert {
   extractedDeliveryTime: Date | null;
 }
 
+export interface VehicleIdentity {
+  plate: string | null;
+  vin: string | null;
+  vinSuffix: string | null;
+}
+
 export interface VehicleRecord {
   id: string;
   plate: string | null;
   plateStatus: PlateStatus;
+  vin: string | null;
+  vinSuffix: string | null;
+  model: string | null;
+  color: string | null;
   photoMessageId: string | null;
   photoPath: string | null;
   employeeId: string | null;
@@ -62,12 +72,18 @@ export interface VehicleRecord {
   ocrConfidence: number | null;
   whatsappSendStatus: string | null;
   needsReview: boolean;
+  notes: string | null;
 }
 
 export interface VehicleInsert {
   plate: string | null;
   plateRaw: string | null;
   plateStatus: PlateStatus;
+  vin?: string | null;
+  vinSuffix?: string | null;
+  model?: string | null;
+  color?: string | null;
+  notes?: string | null;
   photoMessageId: string | null;
   photoPath: string | null;
   employeeId: string | null;
@@ -84,8 +100,14 @@ export interface VehiclePatch {
   plate?: string | null;
   plateRaw?: string | null;
   plateStatus?: PlateStatus;
+  vin?: string | null;
+  vinSuffix?: string | null;
+  model?: string | null;
+  color?: string | null;
+  notes?: string | null;
   photoMessageId?: string | null;
   photoPath?: string | null;
+  originalMessageKey?: string | null;
   employeeId?: string | null;
   employeeName?: string | null;
   predictedDeliveryAt?: Date | null;
@@ -152,6 +174,9 @@ export interface WorkerDb {
   updateVehicle(vehicleId: string, patch: VehiclePatch): Promise<void>;
   findVehicleByPhotoMessageId(photoMessageId: string): Promise<VehicleRecord | null>;
   findVehicleByOriginalMessageKey(messageKey: string): Promise<VehicleRecord | null>;
+  findVehiclesByIdentity(identity: VehicleIdentity): Promise<VehicleRecord[]>;
+  mergeVehicles(sourceVehicleId: string, targetVehicleId: string): Promise<void>;
+  setWhatsappGroupJid(jid: string): Promise<void>;
   insertVehicleMessage(vehicleId: string, messageId: string, relation: RelationKind): Promise<void>;
   insertVehicleEvent(vehicleId: string, type: string, payload: Record<string, unknown>): Promise<void>;
   listEmployees(): Promise<EmployeeRecord[]>;
@@ -289,6 +314,10 @@ function mapVehicle(row: RawRecord): VehicleRecord {
     id: reqStr(row.id, 'id'),
     plate: str(row.plate),
     plateStatus: plateStatus(row.plate_status),
+    vin: str(row.vin),
+    vinSuffix: str(row.vin_suffix),
+    model: str(row.model),
+    color: str(row.color),
     photoMessageId: str(row.photo_message_id),
     photoPath: str(row.photo_path),
     employeeId: str(row.employee_id),
@@ -299,6 +328,7 @@ function mapVehicle(row: RawRecord): VehicleRecord {
     ocrConfidence: num(row.ocr_confidence),
     whatsappSendStatus: str(row.whatsapp_send_status),
     needsReview: bool(row.needs_review),
+    notes: str(row.notes),
   };
 }
 
@@ -373,6 +403,11 @@ function vehicleRowValues(vehicle: VehicleInsert): RawRecord {
     plate: vehicle.plate,
     plate_raw: vehicle.plateRaw,
     plate_status: vehicle.plateStatus,
+    vin: vehicle.vin ?? null,
+    vin_suffix: vehicle.vinSuffix ?? null,
+    model: vehicle.model ?? null,
+    color: vehicle.color ?? null,
+    notes: vehicle.notes ?? null,
     photo_message_id: vehicle.photoMessageId,
     photo_path: vehicle.photoPath,
     employee_id: vehicle.employeeId,
@@ -391,8 +426,16 @@ function vehiclePatchValues(patch: VehiclePatch): RawRecord {
   if (patch.plate !== undefined) values.plate = patch.plate;
   if (patch.plateRaw !== undefined) values.plate_raw = patch.plateRaw;
   if (patch.plateStatus !== undefined) values.plate_status = patch.plateStatus;
+  if (patch.vin !== undefined) values.vin = patch.vin;
+  if (patch.vinSuffix !== undefined) values.vin_suffix = patch.vinSuffix;
+  if (patch.model !== undefined) values.model = patch.model;
+  if (patch.color !== undefined) values.color = patch.color;
+  if (patch.notes !== undefined) values.notes = patch.notes;
   if (patch.photoMessageId !== undefined) values.photo_message_id = patch.photoMessageId;
   if (patch.photoPath !== undefined) values.photo_path = patch.photoPath;
+  if (patch.originalMessageKey !== undefined) {
+    values.original_message_key = patch.originalMessageKey;
+  }
   if (patch.employeeId !== undefined) values.employee_id = patch.employeeId;
   if (patch.employeeName !== undefined) values.employee_name = patch.employeeName;
   if (patch.predictedDeliveryAt !== undefined) {
@@ -556,6 +599,37 @@ export class SupabaseWorkerDb implements WorkerDb {
     fail(error);
     const row = data ? asRecord(data) : null;
     return row ? mapVehicle(row) : null;
+  }
+
+  async findVehiclesByIdentity(identity: VehicleIdentity): Promise<VehicleRecord[]> {
+    const clauses: string[] = [];
+    if (identity.vin) clauses.push(`vin.eq.${identity.vin}`);
+    if (identity.vinSuffix) clauses.push(`vin_suffix.eq.${identity.vinSuffix}`);
+    if (identity.plate) clauses.push(`plate.eq.${identity.plate}`);
+    if (clauses.length === 0) return [];
+    const { data, error } = await this.client
+      .from('vehicles')
+      .select('*')
+      .or(clauses.join(','))
+      .limit(20);
+    fail(error);
+    return asRecordList(data).map(mapVehicle);
+  }
+
+  async mergeVehicles(sourceVehicleId: string, targetVehicleId: string): Promise<void> {
+    const { error } = await this.client.rpc('merge_vehicle_into', {
+      p_source: sourceVehicleId,
+      p_target: targetVehicleId,
+    });
+    fail(error);
+  }
+
+  async setWhatsappGroupJid(jid: string): Promise<void> {
+    const { error } = await this.client
+      .from('business_settings')
+      .update({ whatsapp_group_jid: jid })
+      .eq('id', true);
+    fail(error);
   }
 
   async insertVehicleMessage(

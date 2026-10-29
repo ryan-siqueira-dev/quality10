@@ -7,6 +7,12 @@ import type { WorkerConfig } from './config.js';
 import { loadConfig } from './config.js';
 import type { WorkerDb } from './db.js';
 import { createSupabaseDb } from './db.js';
+import {
+  isGroupBlocked,
+  resolveGroupByName,
+  type GroupCandidate,
+  type GroupTarget,
+} from './group.js';
 import { ingestMessage } from './ingest.js';
 import { createLogger, errorMessage, type Logger } from './logger.js';
 import { startHealthServer } from './health.js';
@@ -156,6 +162,7 @@ function startRealConnection(
   config: WorkerConfig,
   db: WorkerDb,
   logger: Logger,
+  target: GroupTarget,
 ): Promise<{ close: () => Promise<void>; socketForTransport: () => Socket | null }> {
   let socket: Socket | null = null;
   let stopped = false;
@@ -163,16 +170,35 @@ function startRealConnection(
   let reconnectTimer: NodeJS.Timeout | null = null;
   let saveCreds: (() => Promise<void>) | null = null;
 
+  async function applyGroupName(groups: GroupCandidate[]): Promise<void> {
+    if (!config.whatsappGroupName) return;
+    const resolution = resolveGroupByName(groups, config.whatsappGroupName);
+    if (resolution.status === 'found') {
+      // Grava antes de ativar: o envio de respostas lê o JID do banco.
+      await db.setWhatsappGroupJid(resolution.jid);
+      target.jid = resolution.jid;
+      logger.info('wa_group_resolved', { name: config.whatsappGroupName, jid: resolution.jid });
+      return;
+    }
+    target.jid = null;
+    logger.error('wa_group_unresolved', {
+      name: config.whatsappGroupName,
+      status: resolution.status,
+      matches: resolution.status === 'ambiguous' ? resolution.jids.length : 0,
+    });
+  }
+
   async function handleUpsert(messages: WaMessage[]): Promise<void> {
     for (const message of messages) {
       try {
+        if (isGroupBlocked(target)) continue;
         const chatJid = message.key.remoteJid ?? null;
         const kind = extractWaKind(message);
         const fromMe = message.key.fromMe === true;
-        const decision = decideIngest({ fromMe, chatJid, kind }, config.whatsappGroupJid);
+        const decision = decideIngest({ fromMe, chatJid, kind }, target.jid);
         if (!decision.ingest || chatJid === null) {
           if (!decision.ingest) {
-            const onTarget = chatJid !== null && chatJid === config.whatsappGroupJid;
+            const onTarget = chatJid !== null && chatJid === target.jid;
             if (decision.reason === 'from_me_text' && onTarget) {
               logger.info('wa_message_skipped', { reason: decision.reason, chatJid, kind });
             } else {
@@ -267,7 +293,7 @@ function startRealConnection(
       // Descarta no socket, antes de processar, tudo que não for o grupo alvo.
       // Elimina a inundação de outros grupos (pessoais/arquivados) a cada reconexão
       // e evita baixar/processar mídia que não interessa.
-      shouldIgnoreJid: makeShouldIgnoreJid(config.whatsappGroupJid),
+      shouldIgnoreJid: (jid) => isGroupBlocked(target) || makeShouldIgnoreJid(target.jid)(jid),
     });
     socket = sock;
     sock.ev.on('creds.update', () => {
@@ -325,6 +351,7 @@ function startRealConnection(
                 members: group.participants?.length ?? 0,
               }))
               .sort((a, b) => (a.subject ?? a.jid).localeCompare(b.subject ?? b.jid));
+            await applyGroupName(list);
             if (list.length > 0) {
               logger.info('wa_groups', { count: list.length });
               const groupsFile = join(config.whatsappAuthDir, 'groups.json');
@@ -413,6 +440,7 @@ async function main(): Promise<void> {
     ocrMode: config.ocrMode,
     pollIntervalMs: config.pollIntervalMs,
     whatsappGroupJid: config.whatsappGroupJid,
+    whatsappGroupName: config.whatsappGroupName,
     whatsappAuthDir: config.whatsappAuthDir,
   });
 
@@ -423,6 +451,11 @@ async function main(): Promise<void> {
     geminiApiKey: config.geminiApiKey,
     geminiModel: config.geminiModel,
   });
+
+  const groupTarget: GroupTarget = {
+    jid: config.mode === 'real' && config.whatsappGroupName ? null : config.whatsappGroupJid,
+    nameRequired: config.mode === 'real' && config.whatsappGroupName !== null,
+  };
 
   let realConnection: Awaited<ReturnType<typeof startRealConnection>> | null = null;
   if (config.mode === 'simulation') {
@@ -440,7 +473,7 @@ async function main(): Promise<void> {
       lastConnectedAt: null,
       lastError: null,
     });
-    realConnection = await startRealConnection(config, db, logger);
+    realConnection = await startRealConnection(config, db, logger, groupTarget);
     logger.info('wa_connecting', {});
   }
 
@@ -464,10 +497,12 @@ async function main(): Promise<void> {
       startLoop(
         'outbox',
         config.pollIntervalMs,
-        () =>
-          processOutbox(db, activeTransport, logger, {
-            groupJidFallback: config.whatsappGroupJid,
-          }).then(() => undefined),
+        () => {
+          if (isGroupBlocked(groupTarget)) return Promise.resolve();
+          return processOutbox(db, activeTransport, logger, {
+            groupJidFallback: groupTarget.jid,
+          }).then(() => undefined);
+        },
         logger,
       ),
     );

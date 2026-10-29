@@ -1,7 +1,15 @@
 import { normalizePlate } from '@quality10/shared';
 import type { OcrEngine } from '@quality10/shared/node';
 import { z } from 'zod';
-import { PHOTO_BUCKET, type JobRecord, type WorkerDb } from './db.js';
+import {
+  PHOTO_BUCKET,
+  type JobRecord,
+  type VehicleIdentity,
+  type VehiclePatch,
+  type VehicleRecord,
+  type WorkerDb,
+} from './db.js';
+import { pickIdentityMatch } from './identity.js';
 import { errorMessage, type Logger } from './logger.js';
 
 const ocrJobPayloadSchema = z.object({
@@ -23,74 +31,104 @@ export async function processOcrJob(
     const result = await engine.recognize(image);
     const settings = await db.getBusinessSettings();
     const vehicle = await db.findVehicleByPhotoMessageId(payload.messageId);
-    const plateLocked = vehicle?.plateStatus === 'confirmed';
-    const accepted = result.plate !== null && result.confidence >= settings.lowOcrConfidence;
 
-    if (plateLocked) {
-      await db.completeJob(job.id, {
-        plate: result.plate,
-        confidence: result.confidence,
-        engine: result.engine,
-        accepted: false,
-        skipped: 'plate_already_confirmed',
-        rawText: result.rawText.slice(0, 500),
-        candidates: result.candidates.slice(0, 8).map((c) => ({
-          label: c.label,
-          confidence: c.confidence,
-          text: c.text.slice(0, 200),
-        })),
-        vehicleId: vehicle?.id ?? null,
-      });
-      logger.info('ocr_job_skipped_confirmed_plate', { jobId: job.id, vehicleId: vehicle?.id });
-      return;
-    }
+    const plateAccepted = result.plate !== null && result.confidence >= settings.lowOcrConfidence;
+    const vinRead = result.vin ?? result.vinSuffix ?? null;
+    const vinAccepted =
+      vinRead !== null && (result.vinConfidence ?? 0) >= settings.lowOcrConfidence;
+    const vin = vinAccepted ? (result.vin ?? null) : null;
+    const vinSuffix = vinAccepted ? (result.vinSuffix ?? null) : null;
+    const identityPlate = plateAccepted && result.plate ? normalizePlate(result.plate) : null;
+    const identity: VehicleIdentity = { plate: identityPlate, vin, vinSuffix };
+    const hasIdentity = identityPlate !== null || vin !== null || vinSuffix !== null;
 
-    if (accepted) {
-      if (vehicle) {
-        await db.updateVehicle(vehicle.id, {
-          plate: normalizePlate(result.plate ?? ''),
-          plateRaw: result.plate,
-          plateStatus: 'ocr',
-          ocrConfidence: result.confidence,
-          needsReview: false,
-        });
-      }
-    } else if (vehicle) {
-      if (result.plate !== null) {
-        // Mesmo abaixo do limiar, guarda a placa (com revisão) em vez de descartá-la.
-        await db.updateVehicle(vehicle.id, {
-          plate: normalizePlate(result.plate),
-          plateRaw: result.plate,
-          plateStatus: 'needs_review',
-          ocrConfidence: result.confidence,
-          needsReview: true,
-        });
-      } else {
-        await db.updateVehicle(vehicle.id, {
-          needsReview: true,
-          ocrConfidence: result.confidence,
-        });
-      }
-    }
-
-    await db.completeJob(job.id, {
+    const summary = {
       plate: result.plate,
       confidence: result.confidence,
       engine: result.engine,
-      accepted,
+      accepted: plateAccepted,
+      vin: result.vin ?? null,
+      vinSuffix: result.vinSuffix ?? null,
+      vinConfidence: result.vinConfidence ?? 0,
+      vinAccepted,
       rawText: result.rawText.slice(0, 500),
       candidates: result.candidates.slice(0, 8).map((c) => ({
         label: c.label,
         confidence: c.confidence,
         text: c.text.slice(0, 200),
       })),
-      vehicleId: vehicle?.id ?? null,
+    };
+
+    if (!vehicle) {
+      await db.completeJob(job.id, { ...summary, vehicleId: null });
+      logger.info('ocr_job_no_vehicle', { jobId: job.id });
+      return;
+    }
+
+    let target: VehicleRecord = vehicle;
+    let merged = false;
+    let ambiguous = false;
+    if (hasIdentity) {
+      const others = (await db.findVehiclesByIdentity(identity)).filter(
+        (candidate) => candidate.id !== vehicle.id,
+      );
+      const match = pickIdentityMatch(others, identity);
+      if (match?.ambiguous) {
+        ambiguous = true;
+      } else if (match) {
+        // A foto identifica um veículo que já existe (ex.: vindo de lista): a foto migra para ele.
+        await db.mergeVehicles(vehicle.id, match.vehicle.id);
+        target = match.vehicle;
+        merged = true;
+      }
+    }
+
+    const patch: VehiclePatch = {};
+    const plateLocked = target.plateStatus === 'confirmed';
+    const plateSkipped = plateLocked && result.plate !== null;
+    if (result.plate !== null && !plateLocked) {
+      patch.plate = normalizePlate(result.plate);
+      patch.plateRaw = result.plate;
+      patch.plateStatus = plateAccepted ? 'ocr' : 'needs_review';
+      patch.ocrConfidence = result.confidence;
+    } else if (result.plate === null && !plateLocked) {
+      patch.ocrConfidence = result.confidence;
+    }
+
+    let vinConflict = false;
+    if (vin && !target.vin) {
+      if (target.vinSuffix && target.vinSuffix !== vinSuffix) {
+        vinConflict = true;
+      } else {
+        patch.vin = vin;
+      }
+    } else if (vin && target.vin && target.vin !== vin) {
+      vinConflict = true;
+    } else if (vinSuffix && !target.vinSuffix) {
+      patch.vinSuffix = vinSuffix;
+    } else if (vinSuffix && target.vinSuffix !== vinSuffix) {
+      vinConflict = true;
+    }
+
+    patch.needsReview = !(plateAccepted || vinAccepted) || vinConflict || ambiguous;
+    await db.updateVehicle(target.id, patch);
+
+    await db.completeJob(job.id, {
+      ...summary,
+      merged,
+      ambiguous,
+      plateSkipped,
+      vinConflict,
+      vehicleId: target.id,
     });
     logger.info('ocr_job_done', {
       jobId: job.id,
-      accepted,
+      accepted: plateAccepted,
+      vinAccepted,
+      merged,
       confidence: result.confidence,
       hasPlate: result.plate !== null,
+      hasVin: vinRead !== null,
     });
   } catch (error) {
     const message = errorMessage(error).slice(0, MAX_ERROR_LENGTH);

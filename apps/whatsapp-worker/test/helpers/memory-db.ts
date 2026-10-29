@@ -14,6 +14,7 @@ import type {
   MessageInsert,
   MessageRecord,
   OutboxRecord,
+  VehicleIdentity,
   VehicleInsert,
   VehiclePatch,
   VehicleRecord,
@@ -117,7 +118,27 @@ export class MemoryDb implements WorkerDb {
 
   insertVehicle(vehicle: VehicleInsert): Promise<string> {
     const id = randomUUID();
-    this.vehicles.set(id, { ...vehicle, id });
+    const vin = vehicle.vin ?? null;
+    this.vehicles.set(id, {
+      id,
+      plate: vehicle.plate,
+      plateStatus: vehicle.plateStatus,
+      vin,
+      vinSuffix: vin ? vin.slice(-8) : (vehicle.vinSuffix ?? null),
+      model: vehicle.model ?? null,
+      color: vehicle.color ?? null,
+      photoMessageId: vehicle.photoMessageId,
+      photoPath: vehicle.photoPath,
+      employeeId: vehicle.employeeId,
+      employeeName: vehicle.employeeName,
+      receivedAt: vehicle.receivedAt,
+      predictedDeliveryAt: vehicle.predictedDeliveryAt,
+      originalMessageKey: vehicle.originalMessageKey,
+      ocrConfidence: vehicle.ocrConfidence,
+      whatsappSendStatus: vehicle.whatsappSendStatus,
+      needsReview: vehicle.needsReview,
+      notes: vehicle.notes ?? null,
+    });
     return Promise.resolve(id);
   }
 
@@ -127,8 +148,15 @@ export class MemoryDb implements WorkerDb {
     const next: VehicleRecord = { ...vehicle };
     if (patch.plate !== undefined) next.plate = patch.plate;
     if (patch.plateStatus !== undefined) next.plateStatus = patch.plateStatus;
+    if (patch.vin !== undefined) next.vin = patch.vin;
+    if (patch.vinSuffix !== undefined) next.vinSuffix = patch.vinSuffix;
+    if (next.vin) next.vinSuffix = next.vin.slice(-8);
+    if (patch.model !== undefined) next.model = patch.model;
+    if (patch.color !== undefined) next.color = patch.color;
+    if (patch.notes !== undefined) next.notes = patch.notes;
     if (patch.photoMessageId !== undefined) next.photoMessageId = patch.photoMessageId;
     if (patch.photoPath !== undefined) next.photoPath = patch.photoPath;
+    if (patch.originalMessageKey !== undefined) next.originalMessageKey = patch.originalMessageKey;
     if (patch.employeeId !== undefined) next.employeeId = patch.employeeId;
     if (patch.employeeName !== undefined) next.employeeName = patch.employeeName;
     if (patch.predictedDeliveryAt !== undefined) next.predictedDeliveryAt = patch.predictedDeliveryAt;
@@ -136,6 +164,46 @@ export class MemoryDb implements WorkerDb {
     if (patch.whatsappSendStatus !== undefined) next.whatsappSendStatus = patch.whatsappSendStatus;
     if (patch.needsReview !== undefined) next.needsReview = patch.needsReview;
     this.vehicles.set(vehicleId, next);
+    return Promise.resolve();
+  }
+
+  findVehiclesByIdentity(identity: VehicleIdentity): Promise<VehicleRecord[]> {
+    const rows = [...this.vehicles.values()].filter(
+      (vehicle) =>
+        (identity.vin !== null && vehicle.vin === identity.vin) ||
+        (identity.vinSuffix !== null && vehicle.vinSuffix === identity.vinSuffix) ||
+        (identity.plate !== null && vehicle.plate === identity.plate),
+    );
+    return Promise.resolve(rows.map((row) => ({ ...row })));
+  }
+
+  mergeVehicles(sourceVehicleId: string, targetVehicleId: string): Promise<void> {
+    const source = this.vehicles.get(sourceVehicleId);
+    const target = this.vehicles.get(targetVehicleId);
+    if (!source || !target) throw new Error('vehicle_not_found');
+    for (const link of this.vehicleMessages.filter((item) => item.vehicleId === sourceVehicleId)) {
+      const exists = this.vehicleMessages.some(
+        (item) => item.vehicleId === targetVehicleId && item.messageId === link.messageId,
+      );
+      if (!exists) this.vehicleMessages.push({ ...link, vehicleId: targetVehicleId });
+    }
+    this.vehicleMessages = this.vehicleMessages.filter((item) => item.vehicleId !== sourceVehicleId);
+    for (const event of this.events) {
+      if (event.vehicleId === sourceVehicleId) event.vehicleId = targetVehicleId;
+    }
+    this.vehicles.set(targetVehicleId, {
+      ...target,
+      photoMessageId: target.photoMessageId ?? source.photoMessageId,
+      photoPath: target.photoPath ?? source.photoPath,
+      originalMessageKey: target.originalMessageKey ?? source.originalMessageKey,
+      predictedDeliveryAt: target.predictedDeliveryAt ?? source.predictedDeliveryAt,
+    });
+    this.vehicles.delete(sourceVehicleId);
+    return Promise.resolve();
+  }
+
+  setWhatsappGroupJid(jid: string): Promise<void> {
+    this.settings = { ...this.settings, whatsappGroupJid: jid };
     return Promise.resolve();
   }
 

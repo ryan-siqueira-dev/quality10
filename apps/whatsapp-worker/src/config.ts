@@ -12,8 +12,9 @@ const envSchema = z
     WHATSAPP_MODE: z.enum(['simulation', 'real']).default('simulation'),
     WHATSAPP_ALLOW_REAL_SEND: z.enum(['true', 'false']).default('false'),
     WHATSAPP_GROUP_JID: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+    WHATSAPP_GROUP_NAME: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
     WHATSAPP_AUTH_DIR: z.string().trim().min(1).default('.wa-auth'),
-    OCR_MODE: z.enum(['internal', 'service', 'gemini']).default('internal'),
+    OCR_MODE: z.enum(['internal', 'service', 'gemini']).default('gemini'),
     OCR_SERVICE_URL: z.string().url().default('http://127.0.0.1:8787'),
     GEMINI_API_KEY: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
     GEMINI_MODEL: z.string().trim().min(1).default('gemini-2.5-flash'),
@@ -35,6 +36,7 @@ export interface WorkerConfig {
   mode: WhatsAppMode;
   allowRealSend: boolean;
   whatsappGroupJid: string | null;
+  whatsappGroupName: string | null;
   whatsappAuthDir: string;
   ocrMode: 'internal' | 'service' | 'gemini';
   ocrServiceUrl: string;
@@ -77,6 +79,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     mode: value.WHATSAPP_MODE,
     allowRealSend: value.WHATSAPP_ALLOW_REAL_SEND === 'true',
     whatsappGroupJid: value.WHATSAPP_GROUP_JID ?? null,
+    whatsappGroupName: value.WHATSAPP_GROUP_NAME ?? null,
     whatsappAuthDir: value.WHATSAPP_AUTH_DIR,
     ocrMode: value.OCR_MODE,
     ocrServiceUrl: value.OCR_SERVICE_URL,
