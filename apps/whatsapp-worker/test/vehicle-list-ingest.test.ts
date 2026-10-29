@@ -118,6 +118,43 @@ describe('lista de veículos sem foto', () => {
     expect(db.vehicles.get(outcome.vehicleIds[0] as string)?.needsReview).toBe(true);
   });
 
+  it('cria veículos quando a lista informa somente o número do vidro', async () => {
+    const db = new MemoryDb();
+    const outcome = await ingestMessage(
+      db,
+      build({
+        kind: 'text',
+        body: 'ENTREGA DE SEXTA\nVD665965 30/10/2026 09:00 - OMODA PRATA\nVC019144 30/10/2026 10:00 - JAECOO CINZA',
+        ts: LIST_TS,
+        mediaName: 'LISTA-SUFIXO',
+      }),
+      {},
+      silentLogger,
+    );
+    expect(outcome.vehicleIds).toHaveLength(2);
+    expect([...db.vehicles.values()]).toMatchObject([
+      { plate: null, vin: null, vinSuffix: 'VD665965', model: 'OMODA', color: 'PRATA' },
+      { plate: null, vin: null, vinSuffix: 'VC019144', model: 'JAECOO', color: 'CINZA' },
+    ]);
+  });
+
+  it('não grava a numeração do vidro no campo de placa de uma foto individual', async () => {
+    const db = new MemoryDb();
+    const outcome = await ingestMessage(
+      db,
+      build({
+        kind: 'image',
+        body: 'VD665965 entrega 17h30',
+        ts: new Date('2026-10-29T10:02:00-03:00'),
+        mediaName: 'FOTO-SUFIXO',
+      }),
+      {},
+      silentLogger,
+    );
+    const vehicle = db.vehicles.get(outcome.vehicleIds[0] as string);
+    expect(vehicle).toMatchObject({ plate: null, vin: null, vinSuffix: 'VD665965' });
+  });
+
   it('foto sem identificação entra sem horário e só migra para o veículo da lista pelo OCR', async () => {
     const db = new MemoryDb();
     await ingestMessage(db, build({ kind: 'text', body: LIST_TEXT, ts: LIST_TS, mediaName: 'LISTA-4' }), {}, silentLogger);

@@ -1,10 +1,10 @@
 import {
   associateMessages,
   extractDeliveryTime,
+  isVehicleList,
   normalizeSenderName,
   parseVehicleList,
   resolveListEntryDeliveryAt,
-  vinSuffixOf,
   type IncomingMessage,
   type MessageKind,
   type PlateStatus,
@@ -239,14 +239,14 @@ export async function applyVehicleList(
   const vehicleIds: string[] = [];
   for (const entry of entries) {
     const deliveryAt = resolveListEntryDeliveryAt(entry, listRow.messageTs, timezone);
-    const identity: VehicleIdentity = { plate: null, vin: entry.vin, vinSuffix: vinSuffixOf(entry.vin) };
+    const identity: VehicleIdentity = { plate: null, vin: entry.vin, vinSuffix: entry.vinSuffix };
     const match = pickIdentityMatch(await db.findVehiclesByIdentity(identity), identity);
     const reviewFlags = !entry.checkDigitValid || deliveryAt === null;
 
     if (match && !match.ambiguous) {
       const existing = match.vehicle;
       const patch: VehiclePatch = {
-        vin: entry.vin,
+        ...(entry.vin ? { vin: entry.vin } : {}),
         vinSuffix: identity.vinSuffix,
         notes: mergeNotes(existing.notes, entry.notes),
         needsReview:
@@ -359,7 +359,7 @@ export async function ingestMessage(
     extractedDeliveryTime,
   };
 
-  if (kind === 'text') {
+  if (kind === 'text' && isVehicleList(message.body)) {
     const entries = parseVehicleList(message.body);
     if (entries.length > 0) {
       const vehicleIds = await applyVehicleList(db, row, entries, settings.timezone, logger);

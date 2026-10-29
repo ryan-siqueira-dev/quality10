@@ -72,11 +72,23 @@ describe('lista de veículos em texto', () => {
     expect(entry).toMatchObject({ vin: 'LVUGTBHD5VD030171', checkDigitValid: false });
   });
 
+  it('aceita listas que informam somente a numeração do vidro', () => {
+    const entries = parseVehicleList(
+      'ENTREGA DE SEXTA\nVD665965 30/10/2026 09:00 - OMODA PRATA\nVC019144 30/10/2026 10:00 - JAECOO CINZA',
+    );
+    expect(entries).toMatchObject([
+      { vin: null, vinSuffix: 'VD665965', checkDigitValid: true },
+      { vin: null, vinSuffix: 'VC019144', checkDigitValid: true },
+    ]);
+  });
+
   it('texto comum não é lista', () => {
     expect(parseVehicleList('entrega 16h')).toEqual([]);
     expect(parseVehicleList('Lavar até às 17:30')).toEqual([]);
     expect(parseVehicleList(null)).toEqual([]);
     expect(isVehicleList('vc019144 lavar')).toBe(false);
+    expect(isVehicleList('LVUGTBHD6VD030171 17h30')).toBe(false);
+    expect(isVehicleList('VD665965 17h30')).toBe(false);
     expect(isVehicleList(LIST)).toBe(true);
   });
 });

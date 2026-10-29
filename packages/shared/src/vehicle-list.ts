@@ -1,10 +1,11 @@
 import { fromZonedTime } from 'date-fns-tz';
 import { deliveryCandidateToDate } from './delivery-time.js';
 import { formatInTz } from './dates.js';
-import { parseVin } from './vin.js';
+import { parseVin, parseVinSuffix, vinSuffixOf } from './vin.js';
 
 export interface VehicleListEntry {
-  vin: string;
+  vin: string | null;
+  vinSuffix: string;
   checkDigitValid: boolean;
   date: { day: number; month: number; year: number | null } | null;
   time: { hour: number; minute: number } | null;
@@ -109,14 +110,16 @@ export function parseVehicleList(text: string | null | undefined): VehicleListEn
     const upper = normalizeText(line);
     const vinMatch = /(?<![A-Z0-9])[A-HJ-NPR-Z0-9]{17}(?![A-Z0-9])/.exec(upper);
     const parsed = vinMatch ? parseVin(vinMatch[0]) : null;
+    const suffixMatch = !parsed ? /(?<![A-Z0-9])[A-HJ-NPR-Z0-9]{8}(?![A-Z0-9])/.exec(upper) : null;
+    const suffix = parsed ? vinSuffixOf(parsed.vin) : suffixMatch ? parseVinSuffix(suffixMatch[0]) : null;
 
-    if (!parsed) {
+    if (!suffix) {
       const weekday = weekdayOf(upper);
       if (weekday !== null && upper.length <= 80) sectionWeekday = weekday;
       continue;
     }
 
-    let rest = upper.replace(parsed.vin, ' ');
+    let rest = upper.replace(parsed?.vin ?? suffix, ' ');
     const dateResult = parseDate(rest);
     if (dateResult) rest = dateResult.rest;
     const timeResult = parseTime(rest);
@@ -139,8 +142,9 @@ export function parseVehicleList(text: string | null | undefined): VehicleListEn
       .join('; ');
 
     entries.push({
-      vin: parsed.vin,
-      checkDigitValid: parsed.checkDigitValid,
+      vin: parsed?.vin ?? null,
+      vinSuffix: suffix,
+      checkDigitValid: parsed?.checkDigitValid ?? true,
       date: dateResult?.date ?? null,
       time: timeResult ? { hour: timeResult.hour, minute: timeResult.minute } : null,
       weekday: dateResult ? null : sectionWeekday,
@@ -155,7 +159,11 @@ export function parseVehicleList(text: string | null | undefined): VehicleListEn
 }
 
 export function isVehicleList(text: string | null | undefined): boolean {
-  return parseVehicleList(text).length > 0;
+  const entries = parseVehicleList(text);
+  return entries.length > 1 || (entries.length === 1 && (
+    (entries[0]?.model !== null && entries[0]?.color !== null) ||
+    /\bLISTA\b|\bENTREGA\s+DE\s+(?:SEGUNDA|TERCA|QUARTA|QUINTA|SEXTA|SABADO|DOMINGO)\b/i.test(normalizeText(text ?? ''))
+  ));
 }
 
 function dateKeyPlusDays(dateKey: string, days: number): string {

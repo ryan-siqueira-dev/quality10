@@ -89,7 +89,7 @@ export function identifiersFromText(text: string | null | undefined): VehicleIde
   let vinSuffix: string | null = null;
   for (const token of (text ?? '').toUpperCase().split(/[^A-Z0-9]+/)) {
     if (!token) continue;
-    plate ??= parsePlate(token)?.plate ?? null;
+    if (!parseVinSuffix(token)) plate ??= parsePlate(token)?.plate ?? null;
     vin ??= parseVin(token)?.vin ?? null;
     vinSuffix ??= parseVinSuffix(token);
   }

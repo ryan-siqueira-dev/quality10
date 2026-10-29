@@ -39,7 +39,7 @@ describe('chassi (VIN)', () => {
   it('extrai identificadores de legendas e mensagens', () => {
     expect(
       identifiersFromText('Lavação de preparação para aplicação de película - vc019144'),
-    ).toEqual({ plate: 'VC019144', vin: null, vinSuffix: 'VC019144' });
+    ).toEqual({ plate: null, vin: null, vinSuffix: 'VC019144' });
     expect(identifiersFromText(`chassi ${VIN_OK}`)).toEqual({
       plate: null,
       vin: VIN_OK,
@@ -54,6 +54,14 @@ describe('chassi (VIN)', () => {
       plate: 'ABC1D23',
       vin: null,
       vinSuffix: null,
+    });
+  });
+
+  it('não trata o código do vidro como placa', () => {
+    expect(identifiersFromText('vidro VD665965')).toEqual({
+      plate: null,
+      vin: null,
+      vinSuffix: 'VD665965',
     });
   });
 
