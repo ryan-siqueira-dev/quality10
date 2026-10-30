@@ -89,7 +89,7 @@ export default async function PublicViewerPage() {
       <main className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 safe-area-x safe-area-bottom py-6">
         <PageHeader
           title="Acompanhamento de veículos"
-          description="Veículos em operação e concluídos nas últimas 24 horas."
+          description="Veículos recebidos hoje."
         />
 
         <p className="text-sm text-fg-muted">Visualização pública somente leitura.</p>

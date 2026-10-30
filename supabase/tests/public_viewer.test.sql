@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(19);
+select plan(21);
 
 select ok(
   to_regprocedure('public.list_public_vehicles()') is not null,
@@ -108,7 +108,7 @@ values
     'PUB2D34',
     'ready',
     'ready-photo.jpg',
-    now() - interval '2 hours',
+    now(),
     now() - interval '1 hour',
     now() - interval '1 hour',
     'Funcionário interno',
@@ -124,6 +124,16 @@ values
     now() - interval '2 days',
     'Funcionário interno',
     'Nota privada'
+  ),
+  (
+    '00000000-0000-4000-8000-000000000104', 'PUB4D56', 'waiting', 'yesterday-photo.jpg',
+    ((now() at time zone 'America/Sao_Paulo')::date::timestamp - interval '1 second') at time zone 'America/Sao_Paulo',
+    null, null, 'Funcionário interno', 'Nota privada'
+  ),
+  (
+    '00000000-0000-4000-8000-000000000105', 'PUB5D67', 'waiting', 'tomorrow-photo.jpg',
+    (((now() at time zone 'America/Sao_Paulo')::date + 1)::timestamp) at time zone 'America/Sao_Paulo',
+    null, null, 'Funcionário interno', 'Nota privada'
   );
 
 insert into storage.objects (bucket_id, name)
@@ -163,7 +173,7 @@ select is(
     )
   ),
   2::bigint,
-  'anonymous visitors see active and recently completed vehicles only'
+  'anonymous visitors see vehicles received today, regardless of status'
 );
 select is(
   (
@@ -172,7 +182,16 @@ select is(
     where id = '00000000-0000-4000-8000-000000000103'
   ),
   0::bigint,
-  'anonymous visitors cannot see vehicles completed more than 24 hours ago'
+  'anonymous visitors cannot see vehicles received on previous days'
+);
+select is(
+  (select count(*) from public.list_public_vehicles() where id in ('00000000-0000-4000-8000-000000000104', '00000000-0000-4000-8000-000000000105')),
+  0::bigint,
+  'vehicles received immediately before or after the Sao Paulo day are excluded'
+);
+select ok(
+  not public.is_public_vehicle_photo('yesterday-photo.jpg') and not public.is_public_vehicle_photo('tomorrow-photo.jpg'),
+  'photos outside the Sao Paulo day are excluded'
 );
 select ok(
   public.is_public_vehicle_photo('pub-photo.jpg')
