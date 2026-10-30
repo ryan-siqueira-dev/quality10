@@ -138,6 +138,55 @@ describe('jobs de OCR', () => {
     expect(done?.result).toMatchObject({ accepted: false, plate: null });
   });
 
+  it.each([
+    ['placa confirmada', { plate: 'ABC1D23', plateStatus: 'confirmed' as const }],
+    ['placa reconhecida', { plate: 'ABC1D23', plateStatus: 'ocr' as const }],
+    ['chassi', { vin: '9BWZZZ377VT004251', vinSuffix: 'VT004251' }],
+    ['final do chassi', { vinSuffix: 'VT004251' }],
+  ])('não pede revisão por identificação ausente quando já existe %s', async (_description, identity) => {
+    const { db, messageId, vehicleId } = await seedVehicleWithPhoto();
+    await db.updateVehicle(vehicleId, { ...identity, needsReview: false });
+    const job = buildJob(db, messageId, 'photo-key.jpg');
+
+    await processOcrJob(db, job, engineWith({
+      plate: null, confidence: 0, format: null, rawText: '', candidates: [], engine: 'mock',
+    }), silentLogger);
+
+    expect(db.vehicles.get(vehicleId)?.needsReview).toBe(false);
+  });
+
+  it('aceita apenas o final do chassi reconhecido com confiança', async () => {
+    const { db, messageId, vehicleId } = await seedVehicleWithPhoto();
+    const job = buildJob(db, messageId, 'photo-key.jpg');
+    await processOcrJob(db, job, engineWith({
+      plate: null, confidence: 0, format: null, rawText: '', candidates: [], engine: 'mock',
+      vinSuffix: 'VT004251', vinConfidence: 0.95,
+    }), silentLogger);
+    expect(db.vehicles.get(vehicleId)).toMatchObject({ plate: null, vinSuffix: 'VT004251', needsReview: false });
+  });
+
+  it('preserva revisão existente quando o OCR não esclarece outros motivos', async () => {
+    const { db, messageId, vehicleId } = await seedVehicleWithPhoto();
+    await db.updateVehicle(vehicleId, { plate: 'ABC1D23', plateStatus: 'confirmed', needsReview: true });
+    const job = buildJob(db, messageId, 'photo-key.jpg');
+    await processOcrJob(db, job, engineWith({
+      plate: null, confidence: 0, format: null, rawText: '', candidates: [], engine: 'mock',
+    }), silentLogger);
+    expect(db.vehicles.get(vehicleId)?.needsReview).toBe(true);
+  });
+
+  it('não perde a placa confiável quando uma nova leitura tem baixa confiança', async () => {
+    const { db, messageId, vehicleId } = await seedVehicleWithPhoto();
+    await db.updateVehicle(vehicleId, { plate: 'ABC1D23', plateStatus: 'ocr', ocrConfidence: 0.9, needsReview: false });
+    const job = buildJob(db, messageId, 'photo-key.jpg');
+
+    await processOcrJob(db, job, engineWith({
+      plate: 'XYZ1234', confidence: 0.3, format: 'antiga', rawText: '', candidates: [], engine: 'mock',
+    }), silentLogger);
+
+    expect(db.vehicles.get(vehicleId)).toMatchObject({ plate: 'ABC1D23', plateStatus: 'ocr', needsReview: false });
+  });
+
   it('marca o job como failed quando a imagem não existe no storage', async () => {
     const { db, messageId } = await seedVehicleWithPhoto();
     const job = buildJob(db, messageId, 'missing.jpg');

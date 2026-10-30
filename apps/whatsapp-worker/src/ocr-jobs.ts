@@ -84,7 +84,10 @@ export async function processOcrJob(
     }
 
     const patch: VehiclePatch = {};
-    const plateLocked = target.plateStatus === 'confirmed';
+    const existingPlateAccepted = target.plate !== null &&
+      (target.plateStatus === 'confirmed' || target.plateStatus === 'ocr');
+    const existingVinAccepted = target.vin !== null || target.vinSuffix !== null;
+    const plateLocked = target.plateStatus === 'confirmed' || (existingPlateAccepted && !plateAccepted);
     const plateSkipped = plateLocked && result.plate !== null;
     if (result.plate !== null && !plateLocked) {
       patch.plate = normalizePlate(result.plate);
@@ -110,7 +113,11 @@ export async function processOcrJob(
       vinConflict = true;
     }
 
-    patch.needsReview = !(plateAccepted || vinAccepted) || vinConflict || ambiguous;
+    const recognizedIdentity = plateAccepted || vinAccepted;
+    const existingIdentity = existingPlateAccepted || existingVinAccepted;
+    // Existing review flags can reflect missing times or ambiguity, not just identification.
+    patch.needsReview = vinConflict || ambiguous ||
+      (!recognizedIdentity && (existingIdentity ? target.needsReview : true));
     await db.updateVehicle(target.id, patch);
 
     await db.completeJob(job.id, {
