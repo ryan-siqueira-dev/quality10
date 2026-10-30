@@ -8,7 +8,7 @@ import {
   statusLabel,
   waitLabel,
 } from '@/lib/format';
-import { canTransition } from '@/lib/transitions';
+import { availableTransitions, canTransition } from '@/lib/transitions';
 
 describe('formatMinutesTotal', () => {
   it('formata minutos e horas', () => {
@@ -39,7 +39,7 @@ describe('formatDateTime', () => {
 describe('statusLabel', () => {
   it('traduz os status', () => {
     expect(statusLabel('waiting')).toBe('Aguardando');
-    expect(statusLabel('washing')).toBe('Em lavagem');
+    expect(statusLabel('washing')).toBe('Aguardando');
     expect(statusLabel('ready')).toBe('Pronto');
     expect(statusLabel('processing_error')).toBe('Erro de processamento');
   });
@@ -81,11 +81,13 @@ describe('eventLabel', () => {
 
 describe('canTransition', () => {
   it('permite transições válidas e bloqueia retorno de pronto', () => {
-    expect(canTransition('waiting', 'washing')).toBe(true);
+    expect(canTransition('waiting', 'washing')).toBe(false);
     expect(canTransition('waiting', 'ready')).toBe(true);
     expect(canTransition('washing', 'ready')).toBe(true);
     expect(canTransition('ready', 'waiting')).toBe(true);
     expect(canTransition('ready', 'ready')).toBe(false);
-    expect(canTransition('processing_error', 'washing')).toBe(true);
+    expect(canTransition('processing_error', 'washing')).toBe(false);
+    expect(availableTransitions('waiting')).not.toContain('washing');
+    expect(availableTransitions('washing')).toContain('ready');
   });
 });

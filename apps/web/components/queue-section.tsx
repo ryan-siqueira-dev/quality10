@@ -45,7 +45,11 @@ export async function QueueSection({ filters, settings }: QueueSectionProps) {
     .order('received_at', { ascending: true })
     .limit(50);
 
-  if (filters.status) query = query.eq('status', filters.status);
+  if (filters.status === 'waiting' || filters.status === 'washing') {
+    query = query.in('status', ['waiting', 'washing']);
+  } else if (filters.status) {
+    query = query.eq('status', filters.status);
+  }
   // O termo vai dentro de uma expressão PostgREST: remove os caracteres que quebram a sintaxe.
   const term = filters.plate?.replace(/[%_*,()"]/g, '').trim();
   if (term) {

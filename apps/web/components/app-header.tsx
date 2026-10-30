@@ -4,7 +4,6 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  CarFrontIcon,
   ChevronDownIcon,
   LogOutIcon,
   MenuIcon,
@@ -15,6 +14,7 @@ import type { ConnectionStatus, UserRole, WhatsAppMode } from '@quality10/shared
 import { connectionStatusLabel, roleLabel, whatsappModeLabel } from '@/lib/format';
 import { createClient } from '@/lib/supabase/client';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { OmodaLogo } from '@/components/omoda-logo';
 import { Button } from '@/components/ui/button';
 
 interface AppHeaderProps {
@@ -79,12 +79,12 @@ export function AppHeader({
   const visibleNav = NAV_ITEMS.filter((item) => !item.adminOnly || userRole === 'admin');
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-header">
-      <div className="mx-auto flex h-16 max-w-[1280px] items-center gap-3 px-4 sm:px-6">
+    <header className="sticky top-0 z-40 border-b border-border bg-header safe-area-top">
+      <div className="mx-auto flex h-16 max-w-[1280px] items-center gap-3 safe-area-x">
         <Button
           variant="ghost"
           size="icon-sm"
-          className="md:hidden"
+          className="size-11 md:hidden"
           aria-label="Menu de navegação"
           aria-expanded={navOpen}
           onClick={() => setNavOpen((open) => !open)}
@@ -92,11 +92,9 @@ export function AppHeader({
           <MenuIcon />
         </Button>
 
-        <Link href="/" className="flex items-center gap-2">
-          <span className="flex size-8 items-center justify-center rounded-md bg-success-emphasis text-white">
-            <CarFrontIcon className="size-5" />
-          </span>
-          <span className="text-base font-semibold text-fg-default">Quality 10</span>
+        <Link href="/" aria-label="OMODA e JAECOO — Operação" className="flex items-center gap-2">
+          <OmodaLogo />
+          <span className="hidden text-sm font-medium text-fg-muted lg:inline">Gestão de lavação</span>
         </Link>
 
         <nav className="ml-4 hidden items-center gap-1 md:flex" aria-label="Navegação principal">
@@ -133,13 +131,13 @@ export function AppHeader({
             ) : null}
           </div>
 
-          <ThemeToggle />
+          <ThemeToggle className="size-11 sm:size-10" />
 
           <div className="relative">
             <Button
               variant="ghost"
               size="sm"
-              className="gap-1.5"
+              className="min-h-11 gap-1.5"
               onClick={() => setMenuOpen((open) => !open)}
               aria-expanded={menuOpen}
               aria-haspopup="menu"
@@ -181,7 +179,7 @@ export function AppHeader({
       </div>
 
       {navOpen ? (
-        <nav className="border-t border-border bg-header px-4 py-2 md:hidden" aria-label="Navegação móvel">
+        <nav className="border-t border-border bg-header safe-area-x py-2 md:hidden" aria-label="Navegação móvel">
           <div className="flex items-center gap-1.5 py-2 sm:hidden">
             <span className={`size-2 rounded-full ${connectionDot(connectionStatus)}`} aria-hidden />
             <span className={`text-xs font-medium ${connectionText(connectionStatus)}`}>
@@ -196,7 +194,7 @@ export function AppHeader({
                 key={item.href}
                 href={item.href}
                 onClick={() => setNavOpen(false)}
-                className={`block rounded-md px-3 py-2 text-sm ${
+                className={`block rounded-md px-3 py-3 text-sm ${
                   active
                     ? 'bg-canvas-subtle font-semibold text-fg-default'
                     : 'text-fg-muted hover:bg-canvas-subtle hover:text-fg-default'

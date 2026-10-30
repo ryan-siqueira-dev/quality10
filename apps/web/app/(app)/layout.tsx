@@ -9,7 +9,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="min-h-svh bg-background">
       <AppHeader {...header} />
-      <main className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-4 py-6 sm:px-6">
+      <main className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 safe-area-x safe-area-bottom py-6">
         {children}
       </main>
     </div>

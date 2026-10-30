@@ -7,6 +7,7 @@ import { formatDateTime } from '@/lib/format';
 import { createClient } from '@/lib/supabase/server';
 import { PageHeader } from '@/components/page-header';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { OmodaLogo } from '@/components/omoda-logo';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
@@ -27,14 +28,14 @@ interface PublicVehicleRow {
 
 const STATUS_LABEL: Record<VehicleStatus, string> = {
   waiting: 'Aguardando',
-  washing: 'Em lavagem',
+  washing: 'Aguardando',
   ready: 'Pronto',
   processing_error: 'Em análise',
 };
 
 const STATUS_VARIANT: Record<VehicleStatus, 'neutral' | 'attention' | 'success'> = {
   waiting: 'neutral',
-  washing: 'attention',
+  washing: 'neutral',
   ready: 'success',
   processing_error: 'attention',
 };
@@ -60,13 +61,10 @@ export default async function PublicViewerPage() {
 
   return (
     <div className="min-h-svh bg-background">
-      <header className="sticky top-0 z-40 border-b border-border bg-header">
-        <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-3 px-4 sm:px-6">
+      <header className="sticky top-0 z-40 border-b border-border bg-header safe-area-top">
+        <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-3 safe-area-x">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="flex size-8 items-center justify-center rounded-md bg-success-emphasis text-white">
-              <CarFrontIcon className="size-5" aria-hidden />
-            </span>
-            <span className="text-base font-semibold text-fg-default">Quality 10</span>
+            <OmodaLogo />
             <Badge variant="neutral" className="hidden sm:inline-flex">
               Visualização
             </Badge>
@@ -86,7 +84,7 @@ export default async function PublicViewerPage() {
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-4 py-6 sm:px-6">
+      <main className="mx-auto flex w-full max-w-[1280px] flex-col gap-6 safe-area-x safe-area-bottom py-6">
         <PageHeader
           title="Acompanhamento de veículos"
           description="Veículos em operação e concluídos nas últimas 24 horas."

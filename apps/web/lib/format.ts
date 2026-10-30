@@ -51,9 +51,8 @@ export function waitLabel(receivedAt: Date, now: Date): string {
 export function statusLabel(status: VehicleStatus): string {
   switch (status) {
     case 'waiting':
-      return 'Aguardando';
     case 'washing':
-      return 'Em lavagem';
+      return 'Aguardando';
     case 'ready':
       return 'Pronto';
     case 'processing_error':

@@ -27,14 +27,13 @@ async function loadCounts(
   const dayEnd = addDays(dayStart, 1);
   const nearEnd = new Date(now.getTime() + settings.deliveryWarningMinutes * 60_000);
 
-  const [receivedToday, waiting, washing, completedToday, nearDelivery, late] = await Promise.all([
+  const [receivedToday, waiting, completedToday, nearDelivery, late] = await Promise.all([
     supabase
       .from('vehicles')
       .select('id', { count: 'exact', head: true })
       .gte('received_at', dayStart.toISOString())
       .lt('received_at', dayEnd.toISOString()),
-    supabase.from('vehicles').select('id', { count: 'exact', head: true }).eq('status', 'waiting'),
-    supabase.from('vehicles').select('id', { count: 'exact', head: true }).eq('status', 'washing'),
+    supabase.from('vehicles').select('id', { count: 'exact', head: true }).in('status', ['waiting', 'washing']),
     supabase
       .from('vehicles')
       .select('id', { count: 'exact', head: true })
@@ -59,7 +58,6 @@ async function loadCounts(
   return {
     receivedToday: receivedToday.count ?? 0,
     waiting: waiting.count ?? 0,
-    washing: washing.count ?? 0,
     completedToday: completedToday.count ?? 0,
     nearDelivery: nearDelivery.count ?? 0,
     late: late.count ?? 0,

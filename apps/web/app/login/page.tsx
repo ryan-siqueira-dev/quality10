@@ -10,7 +10,7 @@ export default async function LoginPage() {
   if (user) redirect('/');
 
   return (
-    <main className="flex min-h-svh flex-col items-center bg-background px-4 pt-16 pb-8">
+    <main className="flex min-h-svh flex-col items-center bg-background safe-area-x safe-area-bottom pt-16">
       <LoginForm />
     </main>
   );

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { SearchIcon, XIcon } from 'lucide-react';
-import type { QueueFilterInput, VehicleStatus } from '@quality10/shared';
+import type { QueueFilterInput } from '@quality10/shared';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -15,9 +15,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 
-const STATUS_LABELS: Record<VehicleStatus, string> = {
+const STATUS_LABELS: Record<string, string> = {
   waiting: 'Aguardando',
-  washing: 'Em lavagem',
   ready: 'Pronto',
   processing_error: 'Erro de processamento',
 };
@@ -35,7 +34,7 @@ export function QueueFilters({ initialFilters }: QueueFiltersProps) {
   const router = useRouter();
   const pathname = usePathname();
   const [isPending, startTransition] = useTransition();
-  const [status, setStatus] = useState<string>(initialFilters.status ?? 'all');
+  const [status, setStatus] = useState<string>(initialFilters.status === 'washing' ? 'waiting' : initialFilters.status ?? 'all');
   const [plate, setPlate] = useState(initialFilters.plate ?? '');
   const [dateFrom, setDateFrom] = useState(initialFilters.dateFrom ?? '');
   const [dateTo, setDateTo] = useState(initialFilters.dateTo ?? '');
@@ -85,7 +84,7 @@ export function QueueFilters({ initialFilters }: QueueFiltersProps) {
 
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-card p-2 shadow-[var(--shadow-resting)]">
-      <div className="relative min-w-48 flex-1">
+      <div className="relative w-full min-w-0 sm:min-w-48 sm:flex-1">
         <SearchIcon
           className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-fg-muted"
           aria-hidden
@@ -107,7 +106,7 @@ export function QueueFilters({ initialFilters }: QueueFiltersProps) {
           applyUrl({ status: next, plate, dateFrom, dateTo, needsReview });
         }}
       >
-        <SelectTrigger id="filter-status" aria-label="Filtrar por status" className="min-w-40">
+        <SelectTrigger id="filter-status" aria-label="Filtrar por status" className="min-h-11 w-full sm:min-h-0 sm:w-auto sm:min-w-40">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -118,12 +117,12 @@ export function QueueFilters({ initialFilters }: QueueFiltersProps) {
           ))}
         </SelectContent>
       </Select>
-      <div className="flex items-center gap-1.5">
+      <div className="flex w-full min-w-0 items-center gap-1.5 sm:w-auto">
         <span className="text-xs text-fg-muted">Período</span>
         <Input
           aria-label="Recebidos de"
           type="date"
-          className="w-[9.25rem]"
+          className="min-w-0 flex-1 sm:w-[9.25rem] sm:flex-none"
           value={dateFrom}
           onChange={(event) => {
             setDateFrom(event.target.value);
@@ -142,7 +141,7 @@ export function QueueFilters({ initialFilters }: QueueFiltersProps) {
         <Input
           aria-label="Até"
           type="date"
-          className="w-[9.25rem]"
+          className="min-w-0 flex-1 sm:w-[9.25rem] sm:flex-none"
           value={dateTo}
           onChange={(event) => {
             setDateTo(event.target.value);
@@ -167,7 +166,7 @@ export function QueueFilters({ initialFilters }: QueueFiltersProps) {
         />
         Somente revisão pendente
       </label>
-      <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
+      <Button type="button" variant="ghost" size="sm" className="min-h-11 sm:min-h-0" onClick={clearFilters}>
         <XIcon />
         Limpar filtros
       </Button>

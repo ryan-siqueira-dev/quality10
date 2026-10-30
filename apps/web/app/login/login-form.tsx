@@ -3,10 +3,10 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { CarFrontIcon } from 'lucide-react';
 import { loginSchema } from '@/lib/shared';
 import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/button';
+import { OmodaLogo } from '@/components/omoda-logo';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -52,10 +52,8 @@ export function LoginForm() {
   return (
     <Card className="w-full max-w-[340px] border-border shadow-[var(--shadow-resting)]">
       <CardHeader className="items-center gap-2 text-center">
-        <span className="flex size-12 items-center justify-center rounded-full border border-border bg-canvas-subtle">
-          <CarFrontIcon className="size-6 text-success" />
-        </span>
-        <CardTitle className="text-xl font-semibold">Entrar no Quality 10</CardTitle>
+        <OmodaLogo className="mx-auto mb-3" />
+        <CardTitle className="text-xl font-semibold">Acesso à operação</CardTitle>
         <CardDescription>Acompanhe a operação da lavação</CardDescription>
       </CardHeader>
       <CardContent>
@@ -84,7 +82,7 @@ export function LoginForm() {
             />
           </div>
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
-          <Button type="submit" className="w-full" disabled={loading}>
+          <Button type="submit" className="min-h-11 w-full sm:min-h-0" disabled={loading}>
             {loading ? 'Entrando…' : 'Entrar'}
           </Button>
         </form>

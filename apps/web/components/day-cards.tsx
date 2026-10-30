@@ -1,7 +1,6 @@
 interface DayCounts {
   receivedToday: number;
   waiting: number;
-  washing: number;
   completedToday: number;
   nearDelivery: number;
   late: number;
@@ -15,7 +14,6 @@ interface DayCardsProps {
 const CARDS: { key: keyof DayCounts; label: string; hint?: (warning: number) => string }[] = [
   { key: 'receivedToday', label: 'Recebidos hoje' },
   { key: 'waiting', label: 'Aguardando' },
-  { key: 'washing', label: 'Em lavagem' },
   { key: 'completedToday', label: 'Concluídos hoje' },
   {
     key: 'nearDelivery',
@@ -27,17 +25,17 @@ const CARDS: { key: keyof DayCounts; label: string; hint?: (warning: number) => 
 
 export function DayCards({ counts, warningMinutes }: DayCardsProps) {
   return (
-    <div className="overflow-hidden rounded-md border border-border bg-card shadow-[var(--shadow-resting)]">
-      <div className="-ml-px -mt-px grid grid-cols-2 lg:grid-cols-6">
+    <div className="overflow-hidden rounded-xl border border-border bg-card shadow-[var(--shadow-resting)]">
+      <div className="-ml-px -mt-px grid grid-cols-2 lg:grid-cols-5">
         {CARDS.map((card) => {
           const isAlert = card.key === 'late' && counts[card.key] > 0;
           return (
-            <div key={card.key} className="flex flex-col gap-1 border-l border-t border-border px-4 py-3">
-              <p className="text-xs font-medium tracking-wider text-fg-muted uppercase">
+            <div key={card.key} className="flex flex-col gap-1 border-l border-t border-border px-4 py-4 sm:px-5 sm:py-5">
+              <p className="text-xs font-medium text-fg-muted">
                 {card.label}
               </p>
               <p
-                className={`text-2xl leading-none font-semibold tabular-nums ${
+                className={`text-3xl leading-none font-semibold tracking-tight tabular-nums ${
                   isAlert ? 'text-danger' : 'text-fg-default'
                 }`}
               >

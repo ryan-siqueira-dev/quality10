@@ -28,7 +28,6 @@ export function StatusActions({ vehicleId, status }: StatusActionsProps) {
       const { error } = await supabase.rpc('transition_vehicle', {
         p_vehicle_id: vehicleId,
         p_to: target,
-        p_washing_started_at: target === 'washing' ? new Date().toISOString() : null,
         p_completed_at: target === 'ready' ? new Date().toISOString() : null,
       });
       if (error) {
@@ -89,9 +88,7 @@ export function StatusActions({ vehicleId, status }: StatusActionsProps) {
           >
             {busy === target
                 ? 'Alterando…'
-                : target === 'washing'
-                  ? 'Iniciar lavagem'
-                  : target === 'waiting'
+                : target === 'waiting'
                     ? 'Voltar para aguardando'
                     : target === 'processing_error'
                       ? 'Marcar erro'

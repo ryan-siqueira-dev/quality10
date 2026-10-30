@@ -4,14 +4,14 @@ import { cn } from 'cn';
 
 const STATUS_DOT: Record<VehicleStatus, string> = {
   waiting: 'bg-neutral-emphasis',
-  washing: 'bg-attention',
+  washing: 'bg-neutral-emphasis',
   ready: 'bg-success',
   processing_error: 'bg-danger',
 };
 
 const STATUS_TEXT: Record<VehicleStatus, string> = {
   waiting: 'text-fg-muted',
-  washing: 'text-attention',
+  washing: 'text-fg-muted',
   ready: 'text-success',
   processing_error: 'text-danger',
 };
