@@ -10,7 +10,6 @@ import {
   formatDateTime,
   formatTime,
   plateKindLabel,
-  plateStatusLabel,
   vehicleIdentifier,
   waitLabel,
   type DeliveryTone,
@@ -57,7 +56,6 @@ export async function QueueSection({ filters, settings }: QueueSectionProps) {
   }
   if (range.start) query = query.gte('received_at', range.start);
   if (range.end) query = query.lt('received_at', range.end);
-  if (filters.needsReview === true) query = query.eq('needs_review', true);
 
   const { data, error } = await query.returns<VehicleRow[]>();
   if (error) return <QueueError />;
@@ -75,12 +73,12 @@ export async function QueueSection({ filters, settings }: QueueSectionProps) {
             <p className="mt-1 text-sm text-fg-muted">
               Ajuste ou limpe os filtros para ver mais resultados.
             </p>
-            <Link
-              href="/"
+            <a
+              href="/?clearFilters=1"
               className="mt-3 inline-flex items-center gap-1 text-sm text-accent-fg underline-offset-4 hover:underline"
             >
               Limpar filtros
-            </Link>
+            </a>
           </>
         ) : (
           <>
@@ -157,7 +155,6 @@ export async function QueueSection({ filters, settings }: QueueSectionProps) {
                   <Badge variant="neutral">{vehicle.employeeName}</Badge>
                 ) : null}
                 {tone === 'late' ? <Badge variant="destructive">Atraso</Badge> : null}
-                {vehicle.needsReview ? <Badge variant="attention">Revisão pendente</Badge> : null}
                 {vehicle.photoPath ? null : <Badge variant="neutral">Sem foto</Badge>}
               </div>
               <div className="flex flex-wrap items-center text-xs text-fg-muted [&>span+span]:before:mx-2 [&>span+span]:before:text-fg-subtle [&>span+span]:before:content-['·']">
@@ -181,9 +178,6 @@ export async function QueueSection({ filters, settings }: QueueSectionProps) {
                   <span className="font-semibold text-danger">
                     Atrasado {Math.round(lateMinutes)}min
                   </span>
-                ) : null}
-                {vehicle.needsReview ? (
-                  <span>{plateKindLabel(vehicle.plate)}: {plateStatusLabel(vehicle.plateStatus)}</span>
                 ) : null}
               </div>
             </div>

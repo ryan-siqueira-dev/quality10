@@ -16,10 +16,24 @@ export function parseQueueFilters(searchParams: SearchParamsRecord): QueueFilter
     plate: first(searchParams.plate) || undefined,
     dateFrom: first(searchParams.dateFrom) || undefined,
     dateTo: first(searchParams.dateTo) || undefined,
-    needsReview: first(searchParams.needsReview) === 'true' ? true : undefined,
   };
   const parsed = queueFilterSchema.safeParse(raw);
   return parsed.success ? parsed.data : {};
+}
+
+const FILTER_KEYS = ['status', 'plate', 'dateFrom', 'dateTo'] as const;
+
+export function restoreQueueFilterQuery(current: string, stored: string): string {
+  const currentParams = new URLSearchParams(current);
+  if (currentParams.get('clearFilters') === '1') return '';
+  const hasExplicitFilters = FILTER_KEYS.some((key) => currentParams.has(key));
+  const source = hasExplicitFilters ? currentParams : new URLSearchParams(stored);
+  const selected = new URLSearchParams();
+  for (const key of FILTER_KEYS) {
+    const value = source.get(key);
+    if (value) selected.set(key, value);
+  }
+  return selected.toString();
 }
 
 export function hasActiveFilters(filters: QueueFilterInput): boolean {
@@ -27,8 +41,7 @@ export function hasActiveFilters(filters: QueueFilterInput): boolean {
     filters.status !== undefined ||
     (filters.plate !== undefined && filters.plate.length > 0) ||
     filters.dateFrom !== undefined ||
-    filters.dateTo !== undefined ||
-    filters.needsReview === true
+    filters.dateTo !== undefined
   );
 }
 

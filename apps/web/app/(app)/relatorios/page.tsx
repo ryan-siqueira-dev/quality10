@@ -108,7 +108,7 @@ function Kpi({ label, value }: { label: string; value: string }) {
 
 function KpiGrid({ columns, children }: { columns: string; children: React.ReactNode }) {
   return (
-    <div className={cn('-ml-px -mt-px grid grid-cols-2 overflow-hidden sm:grid-cols-3', columns)}>
+    <div className={cn('-ml-px -mt-px grid grid-cols-1 overflow-hidden sm:grid-cols-3', columns)}>
       {children}
     </div>
   );
@@ -315,7 +315,7 @@ export default async function ReportsPage({
                 bodyClassName="px-0 py-0"
               >
                 <Table>
-                  <TableHeader>
+                  <TableHeader className="sr-only sm:not-sr-only">
                     <TableRow>
                       <TableHead className="px-4">Data</TableHead>
                       <TableHead className="px-4 text-right">Recebidos</TableHead>
@@ -324,14 +324,17 @@ export default async function ReportsPage({
                   </TableHeader>
                   <TableBody>
                     {dailyPoints.map((point) => (
-                      <TableRow key={point.date}>
-                        <TableCell className="px-4 text-fg-default">
+                      <TableRow key={point.date} className="block py-2 sm:table-row sm:py-0">
+                        <TableCell className="flex justify-between px-4 text-fg-default sm:table-cell">
+                          <span className="text-fg-muted sm:hidden">Data</span>
                           {formatDayKey(point.date)}
                         </TableCell>
-                        <TableCell className="px-4 text-right text-fg-default">
+                        <TableCell className="flex justify-between px-4 text-fg-default sm:table-cell sm:text-right">
+                          <span className="text-fg-muted sm:hidden">Recebidos</span>
                           {point.received}
                         </TableCell>
-                        <TableCell className="px-4 text-right text-fg-default">
+                        <TableCell className="flex justify-between px-4 text-fg-default sm:table-cell sm:text-right">
+                          <span className="text-fg-muted sm:hidden">Concluídos</span>
                           {point.completed}
                         </TableCell>
                       </TableRow>

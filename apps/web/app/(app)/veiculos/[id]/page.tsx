@@ -245,9 +245,6 @@ export default async function VehiclePage({
           actions={
             <>
               <StatusDot status={vehicle.status} />
-              {vehicle.needsReview ? (
-                <Badge variant="attention">Placa: {plateStatusLabel(vehicle.plateStatus)}</Badge>
-              ) : null}
               <span className="mx-1 h-4 w-px bg-border" aria-hidden />
               <StatusActions vehicleId={vehicle.id} status={vehicle.status} />
               {isAdmin(profile) ? (

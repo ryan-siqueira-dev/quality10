@@ -69,7 +69,7 @@ export function plateStatusLabel(status: PlateStatus): string {
     case 'unknown':
       return 'Desconhecida';
     case 'needs_review':
-      return 'Revisão';
+      return 'Não confirmada';
   }
 }
 

@@ -5,8 +5,8 @@ import { usePathname, useRouter } from 'next/navigation';
 import { SearchIcon, XIcon } from 'lucide-react';
 import type { QueueFilterInput } from '@quality10/shared';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { parseQueueFilters, restoreQueueFilterQuery } from '@/lib/queue';
 import {
   Select,
   SelectContent,
@@ -26,6 +26,8 @@ const SELECT_ITEMS: Record<string, string> = {
   ...STATUS_LABELS,
 };
 
+const STORAGE_KEY = 'quality10.queue-filters';
+
 interface QueueFiltersProps {
   initialFilters: QueueFilterInput;
 }
@@ -38,7 +40,6 @@ export function QueueFilters({ initialFilters }: QueueFiltersProps) {
   const [plate, setPlate] = useState(initialFilters.plate ?? '');
   const [dateFrom, setDateFrom] = useState(initialFilters.dateFrom ?? '');
   const [dateTo, setDateTo] = useState(initialFilters.dateTo ?? '');
-  const [needsReview, setNeedsReview] = useState(initialFilters.needsReview === true);
   const skipFirstPlateEffect = useRef(true);
 
   function applyUrl(next: {
@@ -46,19 +47,45 @@ export function QueueFilters({ initialFilters }: QueueFiltersProps) {
     plate: string;
     dateFrom: string;
     dateTo: string;
-    needsReview: boolean;
   }) {
     const params = new URLSearchParams();
     if (next.status !== 'all') params.set('status', next.status);
     if (next.plate.trim()) params.set('plate', next.plate.trim());
     if (next.dateFrom) params.set('dateFrom', next.dateFrom);
     if (next.dateTo) params.set('dateTo', next.dateTo);
-    if (next.needsReview) params.set('needsReview', 'true');
     const query = params.toString();
+    try {
+      if (query) localStorage.setItem(STORAGE_KEY, query);
+      else localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Filtering still works when browser storage is unavailable.
+    }
     startTransition(() => {
       router.replace(query ? `${pathname}?${query}` : pathname);
     });
   }
+
+  useEffect(() => {
+    try {
+      if (new URLSearchParams(window.location.search).get('clearFilters') === '1') {
+        localStorage.removeItem(STORAGE_KEY);
+        router.replace(pathname);
+      }
+      const query = restoreQueueFilterQuery(window.location.search, localStorage.getItem(STORAGE_KEY) ?? '');
+      const params = new URLSearchParams(query);
+      const restored = parseQueueFilters(Object.fromEntries(params));
+      if (query) localStorage.setItem(STORAGE_KEY, query);
+      setStatus(restored.status === 'washing' ? 'waiting' : restored.status ?? 'all');
+      setPlate(restored.plate ?? '');
+      setDateFrom(restored.dateFrom ?? '');
+      setDateTo(restored.dateTo ?? '');
+      if (query && !['status', 'plate', 'dateFrom', 'dateTo'].some((key) => new URLSearchParams(window.location.search).has(key))) {
+        router.replace(`${pathname}?${query}`);
+      }
+    } catch {
+      // Keep the URL filters if browser storage is unavailable.
+    }
+  }, [pathname, router]);
 
   useEffect(() => {
     if (skipFirstPlateEffect.current) {
@@ -66,17 +93,17 @@ export function QueueFilters({ initialFilters }: QueueFiltersProps) {
       return;
     }
     const timer = setTimeout(() => {
-      applyUrl({ status, plate, dateFrom, dateTo, needsReview });
+      applyUrl({ status, plate, dateFrom, dateTo });
     }, 400);
     return () => clearTimeout(timer);
-  }, [plate, status, dateFrom, dateTo, needsReview]);
+  }, [plate, status, dateFrom, dateTo]);
 
   function clearFilters() {
     setStatus('all');
     setPlate('');
     setDateFrom('');
     setDateTo('');
-    setNeedsReview(false);
+    try { localStorage.removeItem(STORAGE_KEY); } catch { /* Storage is optional. */ }
     startTransition(() => {
       router.replace(pathname);
     });
@@ -103,7 +130,7 @@ export function QueueFilters({ initialFilters }: QueueFiltersProps) {
         onValueChange={(value) => {
           const next = value ?? 'all';
           setStatus(next);
-          applyUrl({ status: next, plate, dateFrom, dateTo, needsReview });
+          applyUrl({ status: next, plate, dateFrom, dateTo });
         }}
       >
         <SelectTrigger id="filter-status" aria-label="Filtrar por status" className="min-h-11 w-full sm:min-h-0 sm:w-auto sm:min-w-40">
@@ -131,7 +158,6 @@ export function QueueFilters({ initialFilters }: QueueFiltersProps) {
               plate,
               dateFrom: event.target.value,
               dateTo,
-              needsReview,
             });
           }}
         />
@@ -150,22 +176,10 @@ export function QueueFilters({ initialFilters }: QueueFiltersProps) {
               plate,
               dateFrom,
               dateTo: event.target.value,
-              needsReview,
             });
           }}
         />
       </div>
-      <label className="flex items-center gap-2 text-sm text-fg-default">
-        <Checkbox
-          checked={needsReview}
-          onCheckedChange={(checked) => {
-            const next = checked === true;
-            setNeedsReview(next);
-            applyUrl({ status, plate, dateFrom, dateTo, needsReview: next });
-          }}
-        />
-        Somente revisão pendente
-      </label>
       <Button type="button" variant="ghost" size="sm" className="min-h-11 sm:min-h-0" onClick={clearFilters}>
         <XIcon />
         Limpar filtros

@@ -7,6 +7,7 @@ import { formatDateTime } from '@/lib/format';
 import { createClient } from '@/lib/supabase/server';
 import { PageHeader } from '@/components/page-header';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { VehicleAutoRefresh } from '@/components/vehicle-auto-refresh';
 import { OmodaLogo } from '@/components/omoda-logo';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -61,6 +62,7 @@ export default async function PublicViewerPage() {
 
   return (
     <div className="min-h-svh bg-background">
+      <VehicleAutoRefresh />
       <header className="sticky top-0 z-40 border-b border-border bg-header safe-area-top">
         <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-3 safe-area-x">
           <div className="flex min-w-0 items-center gap-2">

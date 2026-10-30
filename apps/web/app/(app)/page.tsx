@@ -9,6 +9,7 @@ import { loadBusinessSettings } from '@/lib/header';
 import { PageHeader } from '@/components/page-header';
 import { DayCards, type DayCounts } from '@/components/day-cards';
 import { QueueFilters } from '@/components/queue-filters';
+import { VehicleAutoRefresh } from '@/components/vehicle-auto-refresh';
 import { QueueSection } from '@/components/queue-section';
 import { QueueSkeleton } from '@/components/queue-skeleton';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -81,6 +82,7 @@ export default async function DashboardPage({
 
   return (
     <>
+        <VehicleAutoRefresh realtime />
         <PageHeader
           title="Operação"
           description="Acompanhe os recebimentos, lavagens e entregas do dia."

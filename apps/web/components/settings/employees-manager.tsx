@@ -84,32 +84,35 @@ function EmployeeRowEditor({ employee }: EmployeeRowEditorProps) {
   }
 
   return (
-    <TableRow>
-      <TableCell>
+    <TableRow className="block px-2 py-2 sm:table-row sm:p-0">
+      <TableCell className="block sm:table-cell">
+        <span className="mb-1 block text-xs text-fg-muted sm:hidden">Nome</span>
         <Input
           value={name}
           onChange={(event) => setName(event.target.value)}
-          className="h-8 w-40"
+          className="h-8 w-full sm:w-40"
           aria-label="Nome do funcionário"
         />
       </TableCell>
-      <TableCell>
+      <TableCell className="block sm:table-cell">
+        <span className="mb-1 block text-xs text-fg-muted sm:hidden">ID do remetente</span>
         <Input
           value={senderId}
           onChange={(event) => setSenderId(event.target.value)}
-          className="h-8 w-44"
+          className="h-8 w-full sm:w-44"
           placeholder="ID do remetente"
           aria-label="ID do remetente WhatsApp"
         />
       </TableCell>
-      <TableCell>
+      <TableCell className="block sm:table-cell">
+        <span className="mr-2 text-xs text-fg-muted sm:hidden">Ativo</span>
         <Checkbox
           checked={active}
           onCheckedChange={(checked) => setActive(checked === true)}
           aria-label="Funcionário ativo"
         />
       </TableCell>
-      <TableCell>
+      <TableCell className="block sm:table-cell">
         <div className="flex gap-2">
           <Button type="button" size="sm" onClick={save} disabled={busy !== null}>
             {busy === 'save' ? 'Salvando…' : 'Salvar'}
@@ -214,7 +217,7 @@ export function EmployeesManager({ employees }: { employees: EmployeeView[] }) {
         ) : (
           <div className="overflow-x-auto rounded-md border border-border">
             <Table>
-              <TableHeader>
+              <TableHeader className="sr-only sm:not-sr-only">
                 <TableRow>
                   <TableHead>Nome</TableHead>
                   <TableHead>ID do remetente</TableHead>

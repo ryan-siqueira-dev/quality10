@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dateRangeToIso, hasActiveFilters, parseQueueFilters, sortQueue } from '@/lib/queue';
+import { dateRangeToIso, hasActiveFilters, parseQueueFilters, restoreQueueFilterQuery, sortQueue } from '@/lib/queue';
 import { mapVehicle } from '@/lib/mappers';
 
 function vehicle(id: string, predicted: string | null, received: string) {
@@ -38,12 +38,10 @@ describe('parseQueueFilters', () => {
       plate: ' abc ',
       dateFrom: '2026-10-01',
       dateTo: '2026-10-15',
-      needsReview: 'true',
     });
     expect(filters.status).toBe('waiting');
     expect(filters.plate).toBe('abc');
     expect(filters.dateFrom).toBe('2026-10-01');
-    expect(filters.needsReview).toBe(true);
   });
 
   it('descarta filtros inválidos sem lançar erro', () => {
@@ -55,6 +53,17 @@ describe('parseQueueFilters', () => {
   it('ignora lista de valores repetidos usando o primeiro', () => {
     const filters = parseQueueFilters({ plate: ['ABC1D23', 'XYZ9A99'] });
     expect(filters.plate).toBe('ABC1D23');
+  });
+});
+
+describe('restoreQueueFilterQuery', () => {
+  it('restaura filtros salvos quando a URL não tem filtros', () => {
+    expect(restoreQueueFilterQuery('', 'status=waiting&plate=ABC')).toBe('status=waiting&plate=ABC');
+  });
+  it('prioriza filtros explícitos da URL e ignora a antiga revisão', () => {
+    expect(restoreQueueFilterQuery('status=ready&needsReview=true', 'plate=ABC')).toBe('status=ready');
+    expect(restoreQueueFilterQuery('', 'needsReview=true')).toBe('');
+    expect(restoreQueueFilterQuery('clearFilters=1', 'plate=ABC')).toBe('');
   });
 });
 
