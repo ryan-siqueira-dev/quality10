@@ -44,6 +44,8 @@ values
   ('00000000-0000-4000-8000-0000000003a1', 'vin-photo-key', 'vin-group@g.us', now(), 'image', 'legenda', 'vin-photo.jpg'),
   ('00000000-0000-4000-8000-0000000003a2', 'vin-photo-key-2', 'vin-group@g.us', now(), 'image', null, 'vin-photo-2.jpg');
 
+update public.whatsapp_messages set message_id = message_key where message_key like 'vin-photo-key%';
+
 -- Veículo com foto individual.
 insert into public.vehicles (id, received_at, vin, status, photo_message_id, photo_path, original_message_key)
 values (
@@ -62,10 +64,10 @@ values ('00000000-0000-4000-8000-0000000002a4', now(), 'LNNBBDEE1VC015466', 'wai
 set local request.jwt.claim.sub = '00000000-0000-4000-8000-0000000000aa';
 set local role authenticated;
 
-select is(
+select isnt(
   public.mark_vehicle_ready('00000000-0000-4000-8000-0000000002a2'),
   null::uuid,
-  'a vehicle that came from a list gets no ready reply'
+  'a vehicle that came from a list gets a confirmation'
 );
 
 select isnt(
@@ -83,8 +85,8 @@ reset role;
 
 select is(
   (select count(*) from public.whatsapp_outbox where vehicle_id = '00000000-0000-4000-8000-0000000002a2'),
-  0::bigint,
-  'the list vehicle has no outbox row after being marked ready'
+  1::bigint,
+  'the list vehicle has a standalone confirmation'
 );
 
 select is(
@@ -107,8 +109,8 @@ select is(
 
 select is(
   (select count(*) from public.whatsapp_outbox where vehicle_id = '00000000-0000-4000-8000-0000000002a4'),
-  0::bigint,
-  'the status RPC also skips the reply for list vehicles'
+  1::bigint,
+  'the status RPC queues a standalone confirmation'
 );
 
 -- Foto que identifica um veículo já existente (lista) migra para ele.

@@ -18,8 +18,8 @@ select is((select notes from public.vehicles where plate = 'ABC1D23'), 'observa√
 select is((select predicted_delivery_at from public.vehicles where plate = 'ABC1D23'), '2026-11-03 19:30+00'::timestamptz, 'delivery time is saved');
 select is((select status::text from public.vehicles where plate = 'ABC1D23'), 'waiting', 'new vehicle is waiting');
 select is((select count(*) from public.vehicle_events e join public.vehicles v on v.id = e.vehicle_id where v.plate = 'ABC1D23' and e.type = 'created_manual' and e.actor_id = auth.uid()), 1::bigint, 'creation is audited');
-select is(public.mark_vehicle_ready((select id from public.vehicles where plate = 'ABC1D23')), null::uuid, 'manual vehicle completes without a WhatsApp reply');
+select isnt(public.mark_vehicle_ready((select id from public.vehicles where plate = 'ABC1D23')), null::uuid, 'manual vehicle queues a standalone confirmation');
 reset role;
-select is((select count(*) from public.whatsapp_outbox o join public.vehicles v on v.id = o.vehicle_id where v.plate = 'ABC1D23'), 0::bigint, 'no outbox message is created');
+select is((select count(*) from public.whatsapp_outbox o join public.vehicles v on v.id = o.vehicle_id where v.plate = 'ABC1D23'), 1::bigint, 'standalone confirmation is queued');
 select * from finish();
 rollback;
