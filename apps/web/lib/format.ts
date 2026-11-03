@@ -204,6 +204,8 @@ export function eventLabel(type: string, payload: Record<string, unknown>): stri
   const from = parseStatus(payload.from);
   const to = parseStatus(payload.to);
   switch (type) {
+    case 'created_manual':
+      return 'Cadastrado manualmente';
     case 'status_changed':
       if (from && to) return `Status alterado: ${statusLabel(from)} → ${statusLabel(to)}`;
       if (to) return `Status alterado para ${statusLabel(to)}`;

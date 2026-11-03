@@ -99,6 +99,7 @@ function MetaRow({ label, children }: { label: string; children: React.ReactNode
 const EVENT_TONE: Record<string, string> = {
   status_changed: 'bg-accent-subtle text-accent-fg',
   plate_corrected: 'bg-done-subtle text-done',
+  created_manual: 'bg-done-subtle text-done',
   vin_corrected: 'bg-done-subtle text-done',
   vehicle_list_updated: 'bg-accent-subtle text-accent-fg',
   send_retry_requested: 'bg-attention-subtle text-attention',
@@ -107,6 +108,7 @@ const EVENT_TONE: Record<string, string> = {
 const EVENT_ICON: Record<string, LucideIcon> = {
   status_changed: ArrowRightLeftIcon,
   plate_corrected: PencilIcon,
+  created_manual: PencilIcon,
   vin_corrected: PencilIcon,
   vehicle_list_updated: ArrowRightLeftIcon,
   send_retry_requested: RefreshCwIcon,
