@@ -50,7 +50,7 @@ export function ManualVehicleForm({ employees, timezone }: Props) {
   }
 
   return <div>
-    <Button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="manual-vehicle-form">{open ? 'Cancelar cadastro' : 'Adicionar veículo'}</Button>
+    <Button type="button" variant="outline" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="manual-vehicle-form">{open ? 'Cancelar cadastro' : 'Adicionar por placa ou chassi'}</Button>
     {open ? <form id="manual-vehicle-form" onSubmit={submit} className="mt-3 flex flex-col gap-3 rounded-md border border-border bg-card p-4">
       <p className="text-sm text-fg-muted">Informe pelo menos a placa ou o chassi.</p>
       <div className="grid gap-3 sm:grid-cols-2">

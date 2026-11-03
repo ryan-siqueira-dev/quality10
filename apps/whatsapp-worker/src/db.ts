@@ -172,6 +172,7 @@ export interface WorkerDb {
   getMessagesByKeys(messageKeys: string[]): Promise<MessageRecord[]>;
   insertVehicle(vehicle: VehicleInsert): Promise<string>;
   updateVehicle(vehicleId: string, patch: VehiclePatch): Promise<void>;
+  findVehicleById(vehicleId: string): Promise<VehicleRecord | null>;
   findVehicleByPhotoMessageId(photoMessageId: string): Promise<VehicleRecord | null>;
   findVehicleByOriginalMessageKey(messageKey: string): Promise<VehicleRecord | null>;
   findVehiclesByIdentity(identity: VehicleIdentity): Promise<VehicleRecord[]>;
@@ -575,6 +576,12 @@ export class SupabaseWorkerDb implements WorkerDb {
     if (Object.keys(values).length === 0) return;
     const { error } = await this.client.from('vehicles').update(values).eq('id', vehicleId);
     fail(error);
+  }
+
+  async findVehicleById(vehicleId: string): Promise<VehicleRecord | null> {
+    const { data, error } = await this.client.from('vehicles').select('*').eq('id', vehicleId).maybeSingle();
+    fail(error);
+    return data ? mapVehicle(asRecord(data)) : null;
   }
 
   async findVehicleByPhotoMessageId(photoMessageId: string): Promise<VehicleRecord | null> {

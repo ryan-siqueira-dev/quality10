@@ -13,9 +13,10 @@ import { pickIdentityMatch } from './identity.js';
 import { errorMessage, type Logger } from './logger.js';
 
 const ocrJobPayloadSchema = z.object({
-  messageId: z.string().min(1),
+  messageId: z.string().min(1).optional(),
+  vehicleId: z.string().min(1).optional(),
   mediaPath: z.string().min(1),
-});
+}).refine((payload) => Boolean(payload.messageId) !== Boolean(payload.vehicleId));
 
 const MAX_ERROR_LENGTH = 500;
 
@@ -30,7 +31,9 @@ export async function processOcrJob(
     const image = await db.downloadStorage(PHOTO_BUCKET, payload.mediaPath);
     const result = await engine.recognize(image);
     const settings = await db.getBusinessSettings();
-    const vehicle = await db.findVehicleByPhotoMessageId(payload.messageId);
+    const vehicle = payload.vehicleId
+      ? await db.findVehicleById(payload.vehicleId)
+      : await db.findVehicleByPhotoMessageId(payload.messageId!);
 
     const plateAccepted = result.plate !== null && result.confidence >= settings.lowOcrConfidence;
     const vinRead = result.vin ?? result.vinSuffix ?? null;

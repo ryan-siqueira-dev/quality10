@@ -59,6 +59,15 @@ function buildJob(db: MemoryDb, messageId: string, mediaPath: string): JobRecord
 }
 
 describe('jobs de OCR', () => {
+  it('processa a foto enviada pelo painel sem mensagem do WhatsApp', async () => {
+    const { db, vehicleId } = await seedVehicleWithPhoto();
+    await db.updateVehicle(vehicleId, { photoMessageId: null });
+    const job = db.addJob({ id: 'manual-job', type: 'ocr', status: 'processing', payload: { vehicleId, mediaPath: 'photo-key.jpg' }, attempts: 1 });
+    await processOcrJob(db, job, engineWith({ plate: 'ABC1D23', confidence: 0.9, format: 'mercosul', rawText: '', candidates: [], engine: 'mock' }), silentLogger);
+    expect(db.vehicles.get(vehicleId)).toMatchObject({ plate: 'ABC1D23', plateStatus: 'ocr', needsReview: false });
+    expect(db.jobs.get('manual-job')?.status).toBe('done');
+  });
+
   it('preenche a placa com needs_review quando a confiança é baixa', async () => {
     const { db, messageId, vehicleId } = await seedVehicleWithPhoto();
     const job = buildJob(db, messageId, 'photo-key.jpg');

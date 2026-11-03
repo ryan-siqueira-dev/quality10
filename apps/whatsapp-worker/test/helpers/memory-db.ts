@@ -207,6 +207,10 @@ export class MemoryDb implements WorkerDb {
     return Promise.resolve();
   }
 
+  findVehicleById(vehicleId: string): Promise<VehicleRecord | null> {
+    return Promise.resolve(this.vehicles.get(vehicleId) ?? null);
+  }
+
   findVehicleByPhotoMessageId(photoMessageId: string): Promise<VehicleRecord | null> {
     for (const vehicle of this.vehicles.values()) {
       if (vehicle.photoMessageId === photoMessageId) return Promise.resolve({ ...vehicle });

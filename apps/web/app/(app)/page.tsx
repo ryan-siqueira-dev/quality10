@@ -12,6 +12,7 @@ import { QueueFilters } from '@/components/queue-filters';
 import { VehicleAutoRefresh } from '@/components/vehicle-auto-refresh';
 import { QueueSection } from '@/components/queue-section';
 import { QueueSkeleton } from '@/components/queue-skeleton';
+import { ManualPhotoForm } from '@/components/manual-photo-form';
 import { ManualVehicleForm } from '@/components/manual-vehicle-form';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Suspense } from 'react';
@@ -104,7 +105,7 @@ export default async function DashboardPage({
           <h2 id="fila-veiculos" className="text-base font-semibold text-fg-default">
             Fila de veículos
           </h2>
-          <ManualVehicleForm employees={employees ?? []} timezone={settings.timezone} />
+          <div className="flex flex-wrap gap-3"><ManualPhotoForm timezone={settings.timezone} /><ManualVehicleForm employees={employees ?? []} timezone={settings.timezone} /></div>
           <QueueFilters initialFilters={filters} />
           <Suspense key={JSON.stringify(filters)} fallback={<QueueSkeleton />}>
             <QueueSection filters={filters} settings={settings} />
