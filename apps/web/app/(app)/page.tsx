@@ -12,6 +12,7 @@ import { QueueFilters } from '@/components/queue-filters';
 import { VehicleAutoRefresh } from '@/components/vehicle-auto-refresh';
 import { QueueSection } from '@/components/queue-section';
 import { QueueSkeleton } from '@/components/queue-skeleton';
+import { ManualVehicleForm } from '@/components/manual-vehicle-form';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Suspense } from 'react';
 
@@ -76,6 +77,7 @@ export default async function DashboardPage({
   if (!user) redirect('/login');
 
   const settings = await loadBusinessSettings();
+  const { data: employees } = await supabase.from('employees').select('id, name').eq('active', true).order('name');
   const counts = await loadCounts(supabase, settings);
   const filters = parseQueueFilters(params);
   const denied = params.msg === 'acesso-negado';
@@ -102,6 +104,7 @@ export default async function DashboardPage({
           <h2 id="fila-veiculos" className="text-base font-semibold text-fg-default">
             Fila de veículos
           </h2>
+          <ManualVehicleForm employees={employees ?? []} timezone={settings.timezone} />
           <QueueFilters initialFilters={filters} />
           <Suspense key={JSON.stringify(filters)} fallback={<QueueSkeleton />}>
             <QueueSection filters={filters} settings={settings} />

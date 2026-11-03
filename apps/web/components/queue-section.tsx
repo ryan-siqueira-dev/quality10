@@ -84,7 +84,7 @@ export async function QueueSection({ filters, settings }: QueueSectionProps) {
           <>
             <p className="mt-3 text-sm font-semibold text-fg-default">Nenhum veículo na fila.</p>
             <p className="mt-1 text-sm text-fg-muted">
-              Os veículos recebidos pelo WhatsApp aparecem aqui automaticamente.
+              Adicione um veículo ou aguarde um recebimento pelo WhatsApp.
             </p>
           </>
         )}
