@@ -67,7 +67,8 @@ describe('makeShouldIgnoreJid', () => {
     const shouldIgnore = makeShouldIgnoreJid(TESTEE);
     expect(shouldIgnore(TESTEE)).toBe(false); // grupo alvo: não ignora
     expect(shouldIgnore('120363291617130002@g.us')).toBe(true); // outro grupo
-    expect(shouldIgnore('554799210700@s.whatsapp.net')).toBe(true); // DM
+    expect(shouldIgnore('554799210700@s.whatsapp.net')).toBe(false); // sincronização
+    expect(shouldIgnore('123456@lid')).toBe(false);
   });
 
   it('sem grupo configurado, não ignora nada', () => {

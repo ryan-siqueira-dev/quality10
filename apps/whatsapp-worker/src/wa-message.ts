@@ -66,12 +66,12 @@ export function decideIngest(
 
 /**
  * Predicado para o hook `shouldIgnoreJid` do Baileys: descarta, já no socket,
- * tudo que não for o grupo alvo — antes de qualquer download/processamento.
- * Mantém a mesma lógica do decideIngest (sem grupo configurado, não ignora nada).
+ * outros grupos antes de baixar mídia. Eventos individuais permitem sincronizar a conta;
+ * decideIngest impede que mensagens de outros chats sejam gravadas.
  */
 export function makeShouldIgnoreJid(targetGroupJid: string | null): (jid: string) => boolean {
   return (jid: string): boolean => {
     if (!targetGroupJid) return false;
-    return jid !== targetGroupJid;
+    return jid.endsWith('@g.us') && jid !== targetGroupJid;
   };
 }

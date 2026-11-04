@@ -201,8 +201,6 @@ function startRealConnection(
             const onTarget = chatJid !== null && chatJid === target.jid;
             if (decision.reason === 'from_me_text' && onTarget) {
               logger.info('wa_message_skipped', { reason: decision.reason, chatJid, kind });
-            } else {
-              logger.debug('wa_message_skipped', { reason: decision.reason, chatJid, kind });
             }
           }
           continue;
@@ -290,10 +288,10 @@ function startRealConnection(
       // messaging-history.set, então não são ingeridas.
       syncFullHistory: false,
       shouldSyncHistoryMessage: () => true,
-      // Descarta no socket, antes de processar, tudo que não for o grupo alvo.
-      // Elimina a inundação de outros grupos (pessoais/arquivados) a cada reconexão
-      // e evita baixar/processar mídia que não interessa.
-      shouldIgnoreJid: (jid) => isGroupBlocked(target) || makeShouldIgnoreJid(target.jid)(jid),
+      // Eventos individuais são necessários para sincronizar a conta. A ingestão
+      // continua restrita ao grupo configurado, inclusive durante a conexão.
+      shouldIgnoreJid: (jid) =>
+        (isGroupBlocked(target) && jid.endsWith('@g.us')) || makeShouldIgnoreJid(target.jid)(jid),
     });
     socket = sock;
     sock.ev.on('creds.update', () => {
