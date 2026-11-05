@@ -18,12 +18,18 @@ const envSchema = z
     OCR_SERVICE_URL: z.string().url().default('http://127.0.0.1:8787'),
     GEMINI_API_KEY: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
     GEMINI_MODEL: z.string().trim().min(1).default('gemini-2.5-flash'),
+    GEMINI_INTERPRETATION_MODEL: z.string().trim().min(1).default('gemini-3.1-flash-lite'),
+    MESSAGE_INTERPRETATION_ENABLED: z.enum(['true', 'false']).default('false'),
     SIMULATOR_ENABLED: z.enum(['true', 'false']).optional(),
     SIMULATOR_PORT: z.coerce.number().int().min(0).max(65535).default(8788),
     SIMULATOR_TOKEN: z.preprocess(emptyToUndefined, z.string().trim().min(8).optional()),
     HEALTH_HOST: z.string().trim().min(1).default('127.0.0.1'),
     HEALTH_PORT: z.coerce.number().int().min(0).max(65535).default(8789),
     POLL_INTERVAL_MS: z.coerce.number().int().min(100).default(2000),
+  })
+  .refine((value) => value.MESSAGE_INTERPRETATION_ENABLED !== 'true' || Boolean(value.GEMINI_API_KEY), {
+    path: ['GEMINI_API_KEY'],
+    message: 'GEMINI_API_KEY is required when message interpretation is enabled',
   })
   .refine((value) => Boolean(value.SUPABASE_SECRET_KEY || value.SUPABASE_SERVICE_ROLE_KEY), {
     path: ['SUPABASE_SECRET_KEY'],
@@ -42,6 +48,8 @@ export interface WorkerConfig {
   ocrServiceUrl: string;
   geminiApiKey: string | null;
   geminiModel: string;
+  interpretationModel: string;
+  interpretationEnabled: boolean;
   simulatorEnabled: boolean;
   simulatorPort: number;
   simulatorToken: string | null;
@@ -85,6 +93,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     ocrServiceUrl: value.OCR_SERVICE_URL,
     geminiApiKey: value.GEMINI_API_KEY ?? null,
     geminiModel: value.GEMINI_MODEL,
+    interpretationModel: value.GEMINI_INTERPRETATION_MODEL,
+    interpretationEnabled: value.MESSAGE_INTERPRETATION_ENABLED === 'true',
     simulatorEnabled: value.WHATSAPP_MODE === 'simulation' && simulatorRequested,
     simulatorPort: value.SIMULATOR_PORT,
     simulatorToken: value.SIMULATOR_TOKEN ?? null,

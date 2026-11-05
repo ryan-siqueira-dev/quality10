@@ -4,13 +4,14 @@ import type { BusinessSettings } from '@quality10/shared';
 import { addDays, startOfDayTz } from '@/lib/shared';
 import { createClient } from '@/lib/supabase/server';
 import { getSessionUser } from '@/lib/auth';
-import { parseQueueFilters, type SearchParamsRecord } from '@/lib/queue';
+import { parseQueueFilters, parseQueueSort, type SearchParamsRecord } from '@/lib/queue';
 import { loadBusinessSettings } from '@/lib/header';
 import { PageHeader } from '@/components/page-header';
 import { DayCards, type DayCounts } from '@/components/day-cards';
 import { QueueFilters } from '@/components/queue-filters';
 import { VehicleAutoRefresh } from '@/components/vehicle-auto-refresh';
 import { QueueSection } from '@/components/queue-section';
+import { InterpretationReviewSection } from '@/components/interpretation-review-section';
 import { QueueSkeleton } from '@/components/queue-skeleton';
 import { ManualPhotoForm } from '@/components/manual-photo-form';
 import { ManualVehicleForm } from '@/components/manual-vehicle-form';
@@ -81,6 +82,7 @@ export default async function DashboardPage({
   const { data: employees } = await supabase.from('employees').select('id, name').eq('active', true).order('name');
   const counts = await loadCounts(supabase, settings);
   const filters = parseQueueFilters(params);
+  const sort = parseQueueSort(params.sort);
   const denied = params.msg === 'acesso-negado';
 
   return (
@@ -101,14 +103,15 @@ export default async function DashboardPage({
         <section aria-label="Resumo do dia">
           <DayCards counts={counts} warningMinutes={settings.deliveryWarningMinutes} />
         </section>
+        <InterpretationReviewSection timezone={settings.timezone} />
         <section className="flex flex-col gap-3" aria-labelledby="fila-veiculos">
           <h2 id="fila-veiculos" className="text-base font-semibold text-fg-default">
             Fila de veículos
           </h2>
           <div className="flex flex-wrap gap-3"><ManualPhotoForm timezone={settings.timezone} /><ManualVehicleForm employees={employees ?? []} timezone={settings.timezone} /></div>
-          <QueueFilters initialFilters={filters} />
-          <Suspense key={JSON.stringify(filters)} fallback={<QueueSkeleton />}>
-            <QueueSection filters={filters} settings={settings} />
+          <QueueFilters initialFilters={filters} initialSort={sort} />
+          <Suspense key={JSON.stringify([filters, sort])} fallback={<QueueSkeleton />}>
+            <QueueSection filters={filters} settings={settings} sort={sort} />
           </Suspense>
         </section>
     </>

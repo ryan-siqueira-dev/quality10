@@ -98,6 +98,14 @@ describe('sortQueue', () => {
     ]);
   });
 
+  it('ordena os recebimentos mais recentes primeiro quando selecionado', () => {
+    const rows = [
+      vehicle('antigo', '2026-10-16T13:00:00.000Z', '2026-10-16T08:00:00.000Z'),
+      vehicle('recente', null, '2026-10-16T11:00:00.000Z'),
+    ];
+    expect(sortQueue(rows, 'recent').map((r) => r.id)).toEqual(['recente', 'antigo']);
+  });
+
   it('não altera o array de entrada', () => {
     const rows = [
       vehicle('b', '2026-10-16T14:30:00.000Z', '2026-10-16T10:00:00.000Z'),

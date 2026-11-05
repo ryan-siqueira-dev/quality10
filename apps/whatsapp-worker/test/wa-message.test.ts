@@ -3,6 +3,7 @@ import {
   decideIngest,
   extractWaBody,
   extractWaKind,
+  extractWaQuotedId,
   makeShouldIgnoreJid,
 } from '../src/wa-message.js';
 
@@ -25,6 +26,10 @@ describe('decideIngest', () => {
       ingest: true,
       reason: 'from_me_image',
     });
+  });
+
+  it('ingere textos da própria conta quando a interpretação está ativa', () => {
+    expect(decideIngest({ fromMe: true, chatJid: TESTEE, kind: 'text', allowOwnText: true }, TESTEE)).toEqual({ ingest: true, reason: 'from_me_text_ai' });
   });
 
   it('descarta textos fromMe (respostas "Pronto" do bot)', () => {
@@ -143,5 +148,13 @@ describe('extractWaKind', () => {
     expect(extractWaKind({ message: { conversation: '' } })).toBe('other');
     expect(extractWaKind({ message: { stickerMessage: {} } } as never)).toBe('other');
     expect(extractWaKind({ message: null })).toBe('other');
+  });
+});
+
+describe('mensagem citada', () => {
+  it('extrai a citação de texto e de legenda de imagem', () => {
+    expect(extractWaQuotedId({ message: { extendedTextMessage: { text: 'Pronto', contextInfo: { stanzaId: 'text-id' } } } })).toBe('text-id');
+    expect(extractWaQuotedId({ message: { imageMessage: { caption: 'foto', contextInfo: { stanzaId: 'image-id' } } } })).toBe('image-id');
+    expect(extractWaQuotedId({ message: {} })).toBeNull();
   });
 });

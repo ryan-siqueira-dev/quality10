@@ -33,6 +33,19 @@ function buildMessage(options: {
   };
 }
 
+describe('ingestão com interpretação por IA', () => {
+  it('guarda a mensagem sem aplicar as regras antigas quando a IA está ativa', async () => {
+    const db = new MemoryDb();
+    const msg = buildMessage({ senderName: 'João', ts: new Date('2026-10-16T13:00:00Z'), kind: 'image', body: 'ABC1D23 entrega 16h' });
+    const outcome = await ingestMessage(db, msg, { deferToInterpretation: true }, silentLogger);
+    expect(outcome.inserted).toBe(true);
+    expect(outcome.vehicleIds).toEqual([]);
+    expect(db.messages.size).toBe(1);
+    expect([...db.messages.values()][0]?.interpretWithAi).toBe(true);
+    expect(db.vehicles.size).toBe(0);
+  });
+});
+
 describe('ingestão de mensagens', () => {
   it('não duplica registro nem veículo ao reingerir a mesma mensagem', async () => {
     const db = new MemoryDb();

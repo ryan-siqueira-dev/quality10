@@ -20,6 +20,7 @@ export interface BusinessSettingsRecord {
 }
 
 export interface MessageRecord {
+  interpretWithAi?: boolean;
   id: string;
   messageKey: string;
   messageId: string | null;
@@ -35,6 +36,7 @@ export interface MessageRecord {
 }
 
 export interface MessageInsert {
+  interpretWithAi?: boolean;
   messageKey: string;
   messageId: string | null;
   chatJid: string;
@@ -385,6 +387,7 @@ function isoOrNull(value: Date | null | undefined): string | null {
 
 function messageRowValues(message: MessageInsert): RawRecord {
   return {
+    ...(message.interpretWithAi ? { interpret_with_ai: true } : {}),
     message_key: message.messageKey,
     message_id: message.messageId,
     chat_jid: message.chatJid,

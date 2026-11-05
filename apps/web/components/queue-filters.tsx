@@ -6,7 +6,7 @@ import { SearchIcon, XIcon } from 'lucide-react';
 import type { QueueFilterInput } from '@quality10/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { parseQueueFilters, restoreQueueFilterQuery } from '@/lib/queue';
+import { parseQueueFilters, parseQueueSort, restoreQueueFilterQuery, type QueueSort } from '@/lib/queue';
 import {
   Select,
   SelectContent,
@@ -30,13 +30,15 @@ const STORAGE_KEY = 'quality10.queue-filters';
 
 interface QueueFiltersProps {
   initialFilters: QueueFilterInput;
+  initialSort: QueueSort;
 }
 
-export function QueueFilters({ initialFilters }: QueueFiltersProps) {
+export function QueueFilters({ initialFilters, initialSort }: QueueFiltersProps) {
   const router = useRouter();
   const pathname = usePathname();
   const [isPending, startTransition] = useTransition();
   const [status, setStatus] = useState<string>(initialFilters.status === 'washing' ? 'waiting' : initialFilters.status ?? 'all');
+  const [sort, setSort] = useState<QueueSort>(initialSort);
   const [plate, setPlate] = useState(initialFilters.plate ?? '');
   const [dateFrom, setDateFrom] = useState(initialFilters.dateFrom ?? '');
   const [dateTo, setDateTo] = useState(initialFilters.dateTo ?? '');
@@ -47,12 +49,14 @@ export function QueueFilters({ initialFilters }: QueueFiltersProps) {
     plate: string;
     dateFrom: string;
     dateTo: string;
+    sort: QueueSort;
   }) {
     const params = new URLSearchParams();
     if (next.status !== 'all') params.set('status', next.status);
     if (next.plate.trim()) params.set('plate', next.plate.trim());
     if (next.dateFrom) params.set('dateFrom', next.dateFrom);
     if (next.dateTo) params.set('dateTo', next.dateTo);
+    if (next.sort === 'recent') params.set('sort', 'recent');
     const query = params.toString();
     try {
       if (query) localStorage.setItem(STORAGE_KEY, query);
@@ -75,11 +79,12 @@ export function QueueFilters({ initialFilters }: QueueFiltersProps) {
       const params = new URLSearchParams(query);
       const restored = parseQueueFilters(Object.fromEntries(params));
       if (query) localStorage.setItem(STORAGE_KEY, query);
+      setSort(parseQueueSort(params.get('sort') ?? undefined));
       setStatus(restored.status === 'washing' ? 'waiting' : restored.status ?? 'all');
       setPlate(restored.plate ?? '');
       setDateFrom(restored.dateFrom ?? '');
       setDateTo(restored.dateTo ?? '');
-      if (query && !['status', 'plate', 'dateFrom', 'dateTo'].some((key) => new URLSearchParams(window.location.search).has(key))) {
+      if (query && !['status', 'plate', 'dateFrom', 'dateTo', 'sort'].some((key) => new URLSearchParams(window.location.search).has(key))) {
         router.replace(`${pathname}?${query}`);
       }
     } catch {
@@ -93,12 +98,13 @@ export function QueueFilters({ initialFilters }: QueueFiltersProps) {
       return;
     }
     const timer = setTimeout(() => {
-      applyUrl({ status, plate, dateFrom, dateTo });
+      applyUrl({ status, plate, dateFrom, dateTo, sort });
     }, 400);
     return () => clearTimeout(timer);
-  }, [plate, status, dateFrom, dateTo]);
+  }, [plate, status, dateFrom, dateTo, sort]);
 
   function clearFilters() {
+    setSort('delivery');
     setStatus('all');
     setPlate('');
     setDateFrom('');
@@ -130,7 +136,7 @@ export function QueueFilters({ initialFilters }: QueueFiltersProps) {
         onValueChange={(value) => {
           const next = value ?? 'all';
           setStatus(next);
-          applyUrl({ status: next, plate, dateFrom, dateTo });
+          applyUrl({ status: next, plate, dateFrom, dateTo, sort });
         }}
       >
         <SelectTrigger id="filter-status" aria-label="Filtrar por status" className="min-h-11 w-full sm:min-h-0 sm:w-auto sm:min-w-40">
@@ -142,6 +148,19 @@ export function QueueFilters({ initialFilters }: QueueFiltersProps) {
               {label}
             </SelectItem>
           ))}
+        </SelectContent>
+      </Select>
+      <Select value={sort} items={{ delivery: 'Entrega prevista', recent: 'Mais recentes' }} onValueChange={(value) => {
+        const next = parseQueueSort(value ?? undefined);
+        setSort(next);
+        applyUrl({ status, plate, dateFrom, dateTo, sort: next });
+      }}>
+        <SelectTrigger aria-label="Ordenar veículos" className="min-h-11 w-full sm:min-h-0 sm:w-auto sm:min-w-40">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="delivery">Entrega prevista</SelectItem>
+          <SelectItem value="recent">Mais recentes</SelectItem>
         </SelectContent>
       </Select>
       <div className="flex w-full min-w-0 items-center gap-1.5 sm:w-auto">
@@ -158,6 +177,7 @@ export function QueueFilters({ initialFilters }: QueueFiltersProps) {
               plate,
               dateFrom: event.target.value,
               dateTo,
+              sort,
             });
           }}
         />
@@ -176,6 +196,7 @@ export function QueueFilters({ initialFilters }: QueueFiltersProps) {
               plate,
               dateFrom,
               dateTo: event.target.value,
+              sort,
             });
           }}
         />

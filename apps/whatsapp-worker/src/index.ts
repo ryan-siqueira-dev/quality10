@@ -8,6 +8,7 @@ import { loadConfig } from './config.js';
 import type { WorkerDb } from './db.js';
 import { createSupabaseDb } from './db.js';
 import {
+  buildGroupTarget,
   isGroupBlocked,
   resolveGroupByName,
   type GroupCandidate,
@@ -18,6 +19,9 @@ import { createLogger, errorMessage, type Logger } from './logger.js';
 import { startHealthServer } from './health.js';
 import { createOcrEngine } from './ocr.js';
 import { processOcrJob } from './ocr-jobs.js';
+import { processInterpretationJob } from './interpretation-jobs.js';
+import { createInterpretationRepository } from './interpretation-repository.js';
+import { interpretWithGemini } from './message-interpretation.js';
 import {
   createDisabledTransport,
   createRealTransport,
@@ -26,7 +30,7 @@ import {
   type OutboxTransport,
 } from './outbox.js';
 import { startSimulator, type SimulatorHandle } from './simulator.js';
-import { decideIngest, extractWaBody, extractWaKind, makeShouldIgnoreJid } from './wa-message.js';
+import { decideIngest, extractWaBody, extractWaKind, extractWaQuotedId, makeShouldIgnoreJid } from './wa-message.js';
 
 type Socket = import('@whiskeysockets/baileys').WASocket;
 type WaMessage = import('@whiskeysockets/baileys').WAMessage;
@@ -195,7 +199,7 @@ function startRealConnection(
         const chatJid = message.key.remoteJid ?? null;
         const kind = extractWaKind(message);
         const fromMe = message.key.fromMe === true;
-        const decision = decideIngest({ fromMe, chatJid, kind }, target.jid);
+        const decision = decideIngest({ fromMe, chatJid, kind, allowOwnText: config.interpretationEnabled && Boolean(config.geminiApiKey) }, target.jid);
         if (!decision.ingest || chatJid === null) {
           if (!decision.ingest) {
             const onTarget = chatJid !== null && chatJid === target.jid;
@@ -220,7 +224,7 @@ function startRealConnection(
         const senderName = message.pushName ?? null;
         const messageId = message.key.id ?? null;
         let quotedMessageKey: string | null = null;
-        const stanzaId = message.message?.extendedTextMessage?.contextInfo?.stanzaId;
+        const stanzaId = extractWaQuotedId(message);
         if (stanzaId) {
           const quotedRow = await db.getMessageByMessageId(stanzaId);
           quotedMessageKey = quotedRow?.messageKey ?? null;
@@ -248,7 +252,7 @@ function startRealConnection(
           mediaPath: null,
           quotedMessageKey,
         };
-        await ingestMessage(db, incoming, { messageId, photoBuffer }, logger);
+        await ingestMessage(db, incoming, { messageId, photoBuffer, deferToInterpretation: config.interpretationEnabled && Boolean(config.geminiApiKey) }, logger);
       } catch (error) {
         logger.error('wa_message_failed', { error: errorMessage(error) });
       }
@@ -430,6 +434,10 @@ function startRealConnection(
 async function main(): Promise<void> {
   const config = loadConfig();
   const logger = createLogger();
+  const interpretationRepository = config.interpretationEnabled
+    ? createInterpretationRepository(config.supabaseUrl, config.supabaseServiceRoleKey)
+    : null;
+  if (interpretationRepository) await interpretationRepository.verifyReady();
   const health = await startHealthServer({ host: config.healthHost, port: config.healthPort });
   logger.info('worker_starting', {
     mode: config.mode,
@@ -450,10 +458,9 @@ async function main(): Promise<void> {
     geminiModel: config.geminiModel,
   });
 
-  const groupTarget: GroupTarget = {
-    jid: config.mode === 'real' && config.whatsappGroupName ? null : config.whatsappGroupJid,
-    nameRequired: config.mode === 'real' && config.whatsappGroupName !== null,
-  };
+  const settingsJid = config.interpretationEnabled && !config.whatsappGroupJid && !config.whatsappGroupName
+    ? (await db.getBusinessSettings()).whatsappGroupJid : null;
+  const groupTarget = buildGroupTarget({ mode: config.mode, groupName: config.whatsappGroupName, groupJid: config.whatsappGroupJid, settingsJid, interpretationEnabled: config.interpretationEnabled });
 
   let realConnection: Awaited<ReturnType<typeof startRealConnection>> | null = null;
   if (config.mode === 'simulation') {
@@ -519,6 +526,21 @@ async function main(): Promise<void> {
     ),
   );
 
+  if (interpretationRepository && config.geminiApiKey) {
+    const repository = interpretationRepository;
+    const apiKey = config.geminiApiKey;
+    stops.push(startLoop('message_interpretation', config.pollIntervalMs, async () => {
+      const chatJid = config.mode === 'simulation' ? (groupTarget.jid ?? 'simulated@g.us') : groupTarget.jid;
+      if (!chatJid || isGroupBlocked(groupTarget)) return;
+      const job = await repository.claim(chatJid);
+      if (!job) return;
+      await processInterpretationJob(repository, job, async (input) => {
+        const result = await interpretWithGemini({ apiKey, model: config.interpretationModel }, input);
+        return result.interpretation;
+      });
+    }, logger));
+  }
+
   let simulator: SimulatorHandle | null = null;
   if (config.simulatorEnabled) {
     simulator = await startSimulator({
@@ -527,8 +549,9 @@ async function main(): Promise<void> {
       logger,
       mode: config.mode,
       port: config.simulatorPort,
-      groupJid: config.whatsappGroupJid,
+      groupJid: groupTarget.jid,
       token: config.simulatorToken,
+      deferToInterpretation: config.interpretationEnabled && Boolean(config.geminiApiKey),
     });
     logger.info('simulator_listening', { port: simulator.port });
   }

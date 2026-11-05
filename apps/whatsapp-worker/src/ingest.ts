@@ -30,6 +30,7 @@ export function photoObjectPath(messageKey: string): string {
 export interface IngestContext {
   messageId?: string | null;
   photoBuffer?: Buffer | null;
+  deferToInterpretation?: boolean;
 }
 
 export interface IngestOutcome {
@@ -326,6 +327,7 @@ export async function ingestMessage(
     : null;
   const kind: MessageKind = message.kind;
   const { id: messageId, inserted } = await db.insertMessage({
+    interpretWithAi: ctx.deferToInterpretation === true,
     messageKey: message.messageKey,
     messageId: ctx.messageId ?? null,
     chatJid: message.chatJid,
@@ -343,6 +345,8 @@ export async function ingestMessage(
     logger.info('duplicate_message_skipped', { messageKey: message.messageKey });
     return { messageId, inserted: false, vehicleIds: [] };
   }
+
+  if (ctx.deferToInterpretation) return { messageId, inserted: true, vehicleIds: [] };
 
   const row: MessageRecord = {
     id: messageId,

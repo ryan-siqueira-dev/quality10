@@ -80,7 +80,33 @@ curl -s localhost:8788/simulate/incoming -H 'content-type: application/json' -d 
 A mensagem vira `whatsapp_messages` + `vehicles` + jobs de OCR exatamente como uma mensagem real.
 Não é dado fictício de métrica: é o caminho de ingestão operando sem transporte.
 
+## Interpretação de mensagens com IA
+
+A interpretação completa é opcional e usa `GEMINI_API_KEY` e
+`GEMINI_INTERPRETATION_MODEL` (padrão `gemini-3.1-flash-lite`). Após aplicar as migrações,
+configure `MESSAGE_INTERPRETATION_ENABLED=true` no ambiente do worker e reinicie o processo.
+A ativação exige chave e uma fila de interpretação disponível; em modo real, configure o grupo
+por nome ou JID. Sem grupo resolvido, o worker não processa mensagens. Com a opção desligada,
+o processamento anterior continua ativo e nenhuma tarefa de IA é criada.
+
+O worker envia à API Gemini a mensagem, a foto quando houver e até 20 mensagens recentes do
+mesmo grupo, além da mensagem citada se necessário. A fila só considera mensagens recebidas com
+a interpretação ativa; ela não reprocessa o histórico anterior. O processamento usa respostas
+estruturadas e valida as referências, identificações e dados antes de alterar veículos.
+
+Identificação inequívoca permite criar ou complementar veículos. Dados conflitantes, referências
+incertas e identificações inválidas aparecem em **Mensagens para revisão** na operação, junto
+à mensagem original e, quando disponível, à foto. A confirmação é registrada no histórico;
+uma conclusão recebida não enfileira resposta e cancela envios pendentes. Pedidos já em envio
+podem não ser canceláveis. Falhas são tentadas novamente até cinco vezes; falhas definitivas
+aparecem na tela. Áudios não são interpretados.
+
+No simulador, a resposta HTTP confirma o registro da mensagem: o veículo é criado de forma
+assíncrona. A IA interpreta os campos enviados na mensagem; o OCR anterior não roda em paralelo.
+
 ## Lista de veículos em texto
+
+Com a interpretação por IA desligada, aplicam-se as regras abaixo.
 
 - Uma mensagem de texto com linhas `CHASSI DATA HORÁRIO - MODELO COR` cria um veículo por linha,
   **sem foto**. Ex.: `LVUGTBHD6VD030171 30/10/2026 09:00 - OMODA PRATA`.

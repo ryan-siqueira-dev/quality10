@@ -21,7 +21,7 @@ export function parseQueueFilters(searchParams: SearchParamsRecord): QueueFilter
   return parsed.success ? parsed.data : {};
 }
 
-const FILTER_KEYS = ['status', 'plate', 'dateFrom', 'dateTo'] as const;
+const FILTER_KEYS = ['status', 'plate', 'dateFrom', 'dateTo', 'sort'] as const;
 
 export function restoreQueueFilterQuery(current: string, stored: string): string {
   const currentParams = new URLSearchParams(current);
@@ -45,8 +45,15 @@ export function hasActiveFilters(filters: QueueFilterInput): boolean {
   );
 }
 
-export function sortQueue(rows: readonly Vehicle[]): Vehicle[] {
+export type QueueSort = 'delivery' | 'recent';
+
+export function parseQueueSort(value: string | string[] | undefined): QueueSort {
+  return first(value) === 'recent' ? 'recent' : 'delivery';
+}
+
+export function sortQueue(rows: readonly Vehicle[], order: QueueSort = 'delivery'): Vehicle[] {
   return [...rows].sort((a, b) => {
+    if (order === 'recent') return b.receivedAt.getTime() - a.receivedAt.getTime();
     const aDelivery = a.predictedDeliveryAt?.getTime() ?? Number.POSITIVE_INFINITY;
     const bDelivery = b.predictedDeliveryAt?.getTime() ?? Number.POSITIVE_INFINITY;
     if (aDelivery !== bDelivery) return aDelivery - bDelivery;

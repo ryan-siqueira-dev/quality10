@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isGroupBlocked, normalizeGroupName, resolveGroupByName } from '../src/group.js';
+import { buildGroupTarget, isGroupBlocked, normalizeGroupName, resolveGroupByName } from '../src/group.js';
 
 const GROUPS = [
   { jid: '111@g.us', subject: 'Lava-Car Centro' },
@@ -8,6 +8,11 @@ const GROUPS = [
 ];
 
 describe('resolução do grupo pelo nome', () => {
+  it('exige grupo resolvido para interpretação de mensagens', () => {
+    expect(isGroupBlocked(buildGroupTarget({ mode: 'real', groupName: null, groupJid: null, settingsJid: null, interpretationEnabled: true }))).toBe(true);
+    expect(buildGroupTarget({ mode: 'real', groupName: null, groupJid: null, settingsJid: '222@g.us', interpretationEnabled: true }).jid).toBe('222@g.us');
+    expect(isGroupBlocked(buildGroupTarget({ mode: 'real', groupName: null, groupJid: 'private@s.whatsapp.net', settingsJid: null, interpretationEnabled: true }))).toBe(true);
+  });
   it('ignora acentos, emojis, pontuação e caixa ao comparar nomes', () => {
     expect(normalizeGroupName('OMODA LAVAÇÃO 🚗')).toBe('OMODA LAVACAO');
     expect(normalizeGroupName('  omoda   lavacao! ')).toBe('OMODA LAVACAO');

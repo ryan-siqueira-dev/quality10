@@ -45,3 +45,17 @@ export interface GroupTarget {
 export function isGroupBlocked(target: GroupTarget): boolean {
   return target.nameRequired && target.jid === null;
 }
+
+/** Never send private chats to the interpretation service. */
+export function buildGroupTarget(options: {
+  mode: 'real' | 'simulation';
+  groupName: string | null;
+  groupJid: string | null;
+  settingsJid: string | null;
+  interpretationEnabled: boolean;
+}): GroupTarget {
+  const requiresName = options.mode === 'real' && options.groupName !== null;
+  let jid = requiresName ? null : options.groupJid ?? options.settingsJid;
+  if (options.mode === 'real' && options.interpretationEnabled && jid && !jid.endsWith('@g.us')) jid = null;
+  return { jid, nameRequired: requiresName || (options.mode === 'real' && options.interpretationEnabled) };
+}

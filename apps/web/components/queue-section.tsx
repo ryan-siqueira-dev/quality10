@@ -14,7 +14,7 @@ import {
   waitLabel,
   type DeliveryTone,
 } from '@/lib/format';
-import { dateRangeToIso, hasActiveFilters, sortQueue } from '@/lib/queue';
+import { dateRangeToIso, hasActiveFilters, sortQueue, type QueueSort } from '@/lib/queue';
 import { Badge } from '@/components/ui/badge';
 import { QueueActions } from '@/components/queue-actions';
 import { QueueError } from '@/components/queue-error';
@@ -23,6 +23,7 @@ import { StatusDot } from '@/components/status-dot';
 interface QueueSectionProps {
   filters: QueueFilterInput;
   settings: BusinessSettings;
+  sort: QueueSort;
 }
 
 function toneText(tone: DeliveryTone): string {
@@ -31,7 +32,7 @@ function toneText(tone: DeliveryTone): string {
   return 'text-fg-muted';
 }
 
-export async function QueueSection({ filters, settings }: QueueSectionProps) {
+export async function QueueSection({ filters, settings, sort }: QueueSectionProps) {
   const todayKey = dayKey(new Date(), settings.timezone);
   const supabase = await createClient();
   const now = new Date();
@@ -39,10 +40,13 @@ export async function QueueSection({ filters, settings }: QueueSectionProps) {
 
   let query = supabase
     .from('vehicles')
-    .select('*')
-    .order('predicted_delivery_at', { ascending: true, nullsFirst: false })
-    .order('received_at', { ascending: true })
-    .limit(50);
+    .select('*');
+
+  query = sort === 'recent'
+    ? query.order('received_at', { ascending: false }).order('id', { ascending: true })
+    : query.order('predicted_delivery_at', { ascending: true, nullsFirst: false })
+      .order('received_at', { ascending: true });
+  query = query.limit(50);
 
   if (filters.status === 'waiting' || filters.status === 'washing') {
     query = query.in('status', ['waiting', 'washing']);
@@ -60,7 +64,7 @@ export async function QueueSection({ filters, settings }: QueueSectionProps) {
   const { data, error } = await query.returns<VehicleRow[]>();
   if (error) return <QueueError />;
 
-  const rows = sortQueue((data ?? []).map(mapVehicle));
+  const rows = sortQueue((data ?? []).map(mapVehicle), sort);
   if (rows.length === 0) {
     return (
       <div className="rounded-md border border-border bg-card px-6 py-12 text-center shadow-[var(--shadow-resting)]">

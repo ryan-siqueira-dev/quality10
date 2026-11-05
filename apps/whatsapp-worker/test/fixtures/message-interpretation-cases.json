@@ -1,0 +1,8 @@
+[
+  {"id":"foto-placa","messages":[{"key":"a","text":"PLACA: ABC1D23 cliente pós-vendas 12:00","image":true}],"expected":"Um veículo com placa ABC1D23 e horário 12:00."},
+  {"id":"pedido-texto","messages":[{"key":"b","text":"Favor colocar o Jaecoo prata chassi LNNBBDEE3VC012345 para entrega dia 06/11 às 16:30","image":false}],"expected":"Um veículo com modelo, cor, chassi e horário, sem inventar placa."},
+  {"id":"concluido-citado","messages":[{"key":"c","text":"ABC1D23","image":true},{"key":"d","text":"Pronto","quote":"c","image":false}],"expected":"Conclusão do veículo citado, sem criar outro."},
+  {"id":"prazo-conflitante","messages":[{"key":"e","text":"VC012345 entrega sexta 16:30","image":false},{"key":"f","text":"CHASSI: VC012345 lavagem sexta 10:00","image":true}],"expected":"Mesmo veículo; horários conflitantes devem ser apresentados para revisão."},
+  {"id":"referencia-ambigua","messages":[{"key":"g","text":"VC000001","image":true},{"key":"h","text":"VC000002","image":true},{"key":"i","text":"Esses são prioridade","image":false}],"expected":"Referência coletiva incerta deve ser encaminhada para revisão."},
+  {"id":"conversa-irrelevante","messages":[{"key":"j","text":"Obrigado, bom dia!","image":false}],"expected":"Não criar nem atualizar veículos."}
+]

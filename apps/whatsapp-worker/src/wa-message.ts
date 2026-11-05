@@ -2,8 +2,8 @@ import type { MessageKind } from '@quality10/shared';
 
 export interface WaMessageContent {
   conversation?: string | null;
-  extendedTextMessage?: { text?: string | null } | null;
-  imageMessage?: { caption?: string | null } | null;
+  extendedTextMessage?: { text?: string | null; contextInfo?: { stanzaId?: string | null } | null } | null;
+  imageMessage?: { caption?: string | null; contextInfo?: { stanzaId?: string | null } | null } | null;
   videoMessage?: { caption?: string | null } | null;
 }
 
@@ -29,6 +29,10 @@ export function extractWaBody(message: WaMessageLike): string | null {
   );
 }
 
+export function extractWaQuotedId(message: WaMessageLike): string | null {
+  return firstNonEmpty(message.message?.extendedTextMessage?.contextInfo?.stanzaId, message.message?.imageMessage?.contextInfo?.stanzaId);
+}
+
 export function extractWaKind(message: WaMessageLike): MessageKind {
   const content = message.message;
   if (!content) return 'other';
@@ -40,12 +44,13 @@ export function extractWaKind(message: WaMessageLike): MessageKind {
 export type IngestSkipReason = 'no_chat' | 'other_group' | 'from_me_text';
 
 export type IngestDecision =
-  { ingest: true; reason: 'ok' | 'from_me_image' } | { ingest: false; reason: IngestSkipReason };
+  { ingest: true; reason: 'ok' | 'from_me_image' | 'from_me_text_ai' } | { ingest: false; reason: IngestSkipReason };
 
 export interface IngestCandidate {
   fromMe: boolean;
   chatJid: string | null;
   kind: MessageKind;
+  allowOwnText?: boolean;
 }
 
 export function decideIngest(
@@ -58,6 +63,9 @@ export function decideIngest(
   }
   // A conta do worker (próprio usuário) pode mandar fotos de teste no grupo;
   // textos fromMe são as respostas "Pronto" do próprio bot e ficam de fora.
+  if (message.fromMe && message.kind === 'text' && message.allowOwnText) {
+    return { ingest: true, reason: 'from_me_text_ai' };
+  }
   if (message.fromMe && message.kind !== 'image') {
     return { ingest: false, reason: 'from_me_text' };
   }

@@ -42,6 +42,7 @@ export interface SimulatorOptions {
   port: number;
   groupJid: string | null;
   token?: string | null;
+  deferToInterpretation?: boolean;
 }
 
 export interface SimulatorHandle {
@@ -93,6 +94,13 @@ interface SimulateResult {
   vehicleIds: string[];
 }
 
+export function buildSimulatedBody(input: { body?: string; plate?: string; vin?: string; deliveryTime?: string }, useAi: boolean): string | null {
+  const body = input.body?.trim() ?? '';
+  if (!useAi) return body || (input.deliveryTime ? `entrega ${input.deliveryTime}` : null);
+  const parts = [body, input.plate ? `Placa: ${input.plate}` : '', input.vin ? `Chassi: ${input.vin}` : '', input.deliveryTime ? `Entrega: ${input.deliveryTime}` : ''].filter(Boolean);
+  return parts.join('\n') || null;
+}
+
 async function handleSimulateIncoming(
   request: ServerRequest,
   options: SimulatorOptions,
@@ -114,9 +122,7 @@ async function handleSimulateIncoming(
   if (parsed.vin !== undefined && !parseVin(parsed.vin)) {
     throw new Error('invalid_vin');
   }
-  const trimmedBody = parsed.body?.trim() ?? '';
-  const bodyText =
-    trimmedBody.length > 0 ? trimmedBody : parsed.deliveryTime ? `entrega ${parsed.deliveryTime}` : null;
+  const bodyText = buildSimulatedBody(parsed, Boolean(options.deferToInterpretation));
 
   const ts = new Date();
   const messageKey = stableMessageKey({
@@ -138,7 +144,7 @@ async function handleSimulateIncoming(
     }
     mediaPath = photoObjectPath(messageKey);
     await options.db.uploadStorage(PHOTO_BUCKET, mediaPath, image, 'image/jpeg');
-    if (plateHint === null || vinHint === null) {
+    if (!options.deferToInterpretation && (plateHint === null || vinHint === null)) {
       const result = await options.engine.recognize(image);
       if (plateHint === null) {
         plateHint = result.plate;
@@ -166,7 +172,7 @@ async function handleSimulateIncoming(
   const outcome = await ingestMessage(
     options.db,
     incoming,
-    { messageId: null, photoBuffer: null },
+    { messageId: null, photoBuffer: null, deferToInterpretation: options.deferToInterpretation },
     options.logger,
   );
   options.logger.info('simulated_message_ingested', {
