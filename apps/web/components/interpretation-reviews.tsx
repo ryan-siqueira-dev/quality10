@@ -25,6 +25,7 @@ const fields: Array<[string, string]> = [
 export function InterpretationReviews({ reviews, vehicles, failures, timezone }: { reviews: InterpretationReview[]; vehicles: ReviewVehicle[]; failures: FailedInterpretation[]; timezone: string }) {
   const router = useRouter();
   const [selection, setSelection] = useState<Record<string, string>>({});
+  const [suffixes, setSuffixes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
   if (!reviews.length && !failures.length) return null;
 
@@ -33,12 +34,13 @@ export function InterpretationReviews({ reviews, vehicles, failures, timezone }:
     if (accept && !selected) { toast.error('Selecione um veículo ou escolha cadastrar um novo.'); return; }
     setBusy(review.id);
     try {
-      const { error } = await createClient().rpc('resolve_message_interpretation_review', {
+      const { error } = await createClient().rpc('resolve_message_interpretation_review_with_suffix', {
         p_review_id: review.id, p_accept: accept, p_vehicle_id: selected === 'new' || !accept ? null : selected,
+        p_vin_suffix: suffixes[review.id] ?? null,
       });
       if (error) {
         const description = error.message.includes('identifier_already_registered') ? 'Já existe veículo com essa identificação. Selecione-o na lista.'
-          : error.message.includes('partial_vin_not_verified') ? 'Selecione um veículo cujo chassi termine com os caracteres informados.'
+          : error.message.includes('partial_vin_not_verified') ? 'Para cadastrar um veículo, informe os últimos 8 caracteres do chassi; ou selecione um veículo correspondente.'
           : error.message.includes('identifier_required') ? 'A sugestão não contém placa ou chassi suficientes para criar um veículo.'
           : error.message.includes('invalid_') ? 'A identificação sugerida é inválida. Confira a mensagem original.'
           : 'Confira os dados e tente novamente.';
@@ -82,6 +84,10 @@ export function InterpretationReviews({ reviews, vehicles, failures, timezone }:
             <dl className="flex flex-wrap gap-x-4 gap-y-1">
               {fields.map(([key, label]) => typeof review.proposal[key] === 'string' && review.proposal[key] ? <div key={key}><dt className="inline font-medium">{label}: </dt><dd className="inline">{key === 'predictedDeliveryAt' ? new Date(review.proposal[key] as string).toLocaleString('pt-BR', { timeZone: timezone }) : String(review.proposal[key])}</dd></div> : null)}
             </dl>
+            {actionable && typeof review.proposal.vinSuffix === 'string' && <label className="flex flex-col gap-1">Final do chassi
+              <input value={suffixes[review.id] ?? review.proposal.vinSuffix} onChange={(event) => setSuffixes((current) => ({ ...current, [review.id]: event.target.value.toUpperCase() }))} maxLength={8} className="min-h-10 rounded-md border border-border bg-background px-2" />
+              <span className="text-xs text-fg-muted">Confira os últimos 8 caracteres para cadastrar um novo veículo.</span>
+            </label>}
             {actionable && <label className="flex flex-col gap-1">Veículo
               <select aria-label="Veículo para a sugestão" value={selection[review.id] ?? review.vehicleId ?? ''} onChange={(event) => setSelection((current) => ({ ...current, [review.id]: event.target.value }))} className="min-h-10 rounded-md border border-border bg-background px-2">
                 <option value="">Selecione um veículo</option>

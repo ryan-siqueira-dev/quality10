@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(42);
+select plan(46);
 select has_table('public', 'message_interpretation_jobs', 'fila de interpretação existe');
 select has_table('public', 'message_interpretation_reviews', 'revisões existem');
 select has_function('public', 'claim_message_interpretation_job', array['text'], 'worker pode reclamar uma tarefa');
@@ -68,5 +68,13 @@ select * from public.claim_message_interpretation_job('test@g.us');
 select lives_ok($$select public.finish_message_interpretation_job((select j.id from public.message_interpretation_jobs j join public.whatsapp_messages m on m.id=j.message_id where m.message_key='test-ai-manual-photo'), 1, '{"uncertain":false,"vehicles":[{"action":"upsert","plate":"MNO1B23","vin":null,"vinSuffix":null,"model":null,"color":null,"predictedDeliveryAt":null,"notes":null,"sourceMessageKeys":["test-ai-manual-photo"],"uncertain":false}]}'::jsonb)$$, 'associa mensagem a veículo com foto manual');
 select is((select photo_path from public.vehicles where id='00000000-0000-4000-8000-0000000000ab'), 'manual.jpg', 'preserva foto manual');
 select is((select photo_message_id from public.vehicles where id='00000000-0000-4000-8000-0000000000ab'), null::uuid, 'não cita outra foto quando a foto manual é preservada');
+
+insert into public.whatsapp_messages(message_key, chat_jid, message_ts, kind, body, interpret_with_ai) values ('test-ai-correct-vin', 'test@g.us', now(), 'text', 'VD011034', true);
+select * from public.claim_message_interpretation_job('test@g.us');
+select public.finish_message_interpretation_job((select j.id from public.message_interpretation_jobs j join public.whatsapp_messages m on m.id=j.message_id where m.message_key='test-ai-correct-vin'), 1, '{"uncertain":false,"vehicles":[{"action":"upsert","vinSuffix":"011034","model":"Omoda 5","uncertain":false}]}'::jsonb);
+select throws_ok($$select public.resolve_message_interpretation_review_with_suffix((select r.id from public.message_interpretation_reviews r join public.message_interpretation_jobs j on j.id=r.job_id join public.whatsapp_messages m on m.id=j.message_id where m.message_key='test-ai-correct-vin'), true, null, '011034')$$, 'P0001', 'partial_vin_not_verified', 'recusa cadastro com sufixo incompleto');
+select lives_ok($$select public.resolve_message_interpretation_review_with_suffix((select r.id from public.message_interpretation_reviews r join public.message_interpretation_jobs j on j.id=r.job_id join public.whatsapp_messages m on m.id=j.message_id where m.message_key='test-ai-correct-vin'), true, null, 'VD011034')$$, 'permite corrigir e cadastrar sufixo completo');
+select is((select model from public.vehicles where vin_suffix='VD011034'), 'Omoda 5', 'cadastra veículo com sufixo corrigido');
+select is((select r.status from public.message_interpretation_reviews r join public.message_interpretation_jobs j on j.id=r.job_id join public.whatsapp_messages m on m.id=j.message_id where m.message_key='test-ai-correct-vin'), 'accepted', 'registra decisão da revisão');
 select * from finish();
 rollback;
