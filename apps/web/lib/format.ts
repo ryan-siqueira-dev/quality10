@@ -196,7 +196,7 @@ export function vehicleIdentifier(vehicle: {
 }): string {
   if (vehicle.plate) return formatPlate(vehicle.plate);
   const suffix = vehicle.vinSuffix ?? vehicle.vin?.slice(-8) ?? null;
-  if (suffix) return `Chassi final ${suffix}`;
+  if (suffix) return suffix;
   return 'Sem identificação';
 }
 

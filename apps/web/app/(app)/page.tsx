@@ -13,8 +13,6 @@ import { VehicleAutoRefresh } from '@/components/vehicle-auto-refresh';
 import { QueueSection } from '@/components/queue-section';
 import { InterpretationReviewSection } from '@/components/interpretation-review-section';
 import { QueueSkeleton } from '@/components/queue-skeleton';
-import { ManualPhotoForm } from '@/components/manual-photo-form';
-import { ManualVehicleForm } from '@/components/manual-vehicle-form';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Suspense } from 'react';
 
@@ -79,7 +77,6 @@ export default async function DashboardPage({
   if (!user) redirect('/login');
 
   const settings = await loadBusinessSettings();
-  const { data: employees } = await supabase.from('employees').select('id, name').eq('active', true).order('name');
   const counts = await loadCounts(supabase, settings);
   const filters = parseQueueFilters(params);
   const sort = parseQueueSort(params.sort);
@@ -108,7 +105,6 @@ export default async function DashboardPage({
           <h2 id="fila-veiculos" className="text-base font-semibold text-fg-default">
             Fila de veículos
           </h2>
-          <div className="flex flex-wrap gap-3"><ManualPhotoForm timezone={settings.timezone} /><ManualVehicleForm employees={employees ?? []} timezone={settings.timezone} /></div>
           <QueueFilters initialFilters={filters} initialSort={sort} />
           <Suspense key={JSON.stringify([filters, sort])} fallback={<QueueSkeleton />}>
             <QueueSection filters={filters} settings={settings} sort={sort} />
