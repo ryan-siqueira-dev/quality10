@@ -7,6 +7,7 @@ import { getSessionUser } from '@/lib/auth';
 import { parseQueueFilters, parseQueueSort, type SearchParamsRecord } from '@/lib/queue';
 import { loadBusinessSettings } from '@/lib/header';
 import { PageHeader } from '@/components/page-header';
+import { ShowroomButton } from '@/components/showroom-button';
 import { DayCards, type DayCounts } from '@/components/day-cards';
 import { QueueFilters } from '@/components/queue-filters';
 import { VehicleAutoRefresh } from '@/components/vehicle-auto-refresh';
@@ -77,7 +78,10 @@ export default async function DashboardPage({
   if (!user) redirect('/login');
 
   const settings = await loadBusinessSettings();
-  const counts = await loadCounts(supabase, settings);
+  const [counts, showroom] = await Promise.all([
+    loadCounts(supabase, settings),
+    supabase.rpc('showroom_pending'),
+  ]);
   const filters = parseQueueFilters(params);
   const sort = parseQueueSort(params.sort);
   const denied = params.msg === 'acesso-negado';
@@ -97,6 +101,12 @@ export default async function DashboardPage({
             </AlertDescription>
           </Alert>
         ) : null}
+        {showroom.error ? (
+          <Alert variant="destructive">
+            <AlertTitle>Não foi possível verificar o showroom</AlertTitle>
+            <AlertDescription>Atualize a página para tentar novamente.</AlertDescription>
+          </Alert>
+        ) : showroom.data ? <ShowroomButton /> : null}
         <section aria-label="Resumo do dia">
           <DayCards counts={counts} warningMinutes={settings.deliveryWarningMinutes} />
         </section>
