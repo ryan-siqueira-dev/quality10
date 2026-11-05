@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(46);
+select plan(49);
 select has_table('public', 'message_interpretation_jobs', 'fila de interpretação existe');
 select has_table('public', 'message_interpretation_reviews', 'revisões existem');
 select has_function('public', 'claim_message_interpretation_job', array['text'], 'worker pode reclamar uma tarefa');
@@ -76,5 +76,12 @@ select throws_ok($$select public.resolve_message_interpretation_review_with_suff
 select lives_ok($$select public.resolve_message_interpretation_review_with_suffix((select r.id from public.message_interpretation_reviews r join public.message_interpretation_jobs j on j.id=r.job_id join public.whatsapp_messages m on m.id=j.message_id where m.message_key='test-ai-correct-vin'), true, null, 'VD011034')$$, 'permite corrigir e cadastrar sufixo completo');
 select is((select model from public.vehicles where vin_suffix='VD011034'), 'Omoda 5', 'cadastra veículo com sufixo corrigido');
 select is((select r.status from public.message_interpretation_reviews r join public.message_interpretation_jobs j on j.id=r.job_id join public.whatsapp_messages m on m.id=j.message_id where m.message_key='test-ai-correct-vin'), 'accepted', 'registra decisão da revisão');
+
+insert into public.whatsapp_messages(message_key, chat_jid, message_ts, kind, body, media_path, interpret_with_ai) values ('test-ai-vin-photo', 'test@g.us', now(), 'image', 'Entrega amanhã às 9', 'test-vin-photo.jpg', true);
+select * from public.claim_message_interpretation_job('test@g.us');
+select public.finish_message_interpretation_job((select j.id from public.message_interpretation_jobs j join public.whatsapp_messages m on m.id=j.message_id where m.message_key='test-ai-vin-photo'), 1, '{"uncertain":true,"vehicles":[{"action":"upsert","vinSuffix":null,"predictedDeliveryAt":"2026-11-06T09:00:00-03:00","uncertain":true}]}'::jsonb);
+select lives_ok($$select public.resolve_message_interpretation_review_with_suffix((select r.id from public.message_interpretation_reviews r join public.message_interpretation_jobs j on j.id=r.job_id join public.whatsapp_messages m on m.id=j.message_id where m.message_key='test-ai-vin-photo'), true, null, 'VC016293')$$, 'permite preencher sufixo ausente na revisão da foto');
+select is((select photo_path from public.vehicles where vin_suffix='VC016293'), 'test-vin-photo.jpg', 'preserva a foto do veículo');
+select is((select predicted_delivery_at from public.vehicles where vin_suffix='VC016293'), '2026-11-06T12:00:00Z'::timestamptz, 'preserva a previsão de entrega');
 select * from finish();
 rollback;

@@ -36,7 +36,7 @@ export function InterpretationReviews({ reviews, vehicles, failures, timezone }:
     try {
       const { error } = await createClient().rpc('resolve_message_interpretation_review_with_suffix', {
         p_review_id: review.id, p_accept: accept, p_vehicle_id: selected === 'new' || !accept ? null : selected,
-        p_vin_suffix: suffixes[review.id] ?? null,
+        p_vin_suffix: suffixes[review.id]?.trim() || null,
       });
       if (error) {
         const description = error.message.includes('identifier_already_registered') ? 'Já existe veículo com essa identificação. Selecione-o na lista.'
@@ -84,8 +84,8 @@ export function InterpretationReviews({ reviews, vehicles, failures, timezone }:
             <dl className="flex flex-wrap gap-x-4 gap-y-1">
               {fields.map(([key, label]) => typeof review.proposal[key] === 'string' && review.proposal[key] ? <div key={key}><dt className="inline font-medium">{label}: </dt><dd className="inline">{key === 'predictedDeliveryAt' ? new Date(review.proposal[key] as string).toLocaleString('pt-BR', { timeZone: timezone }) : String(review.proposal[key])}</dd></div> : null)}
             </dl>
-            {actionable && typeof review.proposal.vinSuffix === 'string' && <label className="flex flex-col gap-1">Final do chassi
-              <input value={suffixes[review.id] ?? review.proposal.vinSuffix} onChange={(event) => setSuffixes((current) => ({ ...current, [review.id]: event.target.value.toUpperCase() }))} maxLength={8} className="min-h-10 rounded-md border border-border bg-background px-2" />
+            {actionable && (action === 'upsert' || typeof review.proposal.vinSuffix === 'string') && <label className="flex flex-col gap-1">Final do chassi
+              <input value={suffixes[review.id] ?? (typeof review.proposal.vinSuffix === 'string' ? review.proposal.vinSuffix : '')} onChange={(event) => setSuffixes((current) => ({ ...current, [review.id]: event.target.value.toUpperCase() }))} maxLength={8} className="min-h-10 rounded-md border border-border bg-background px-2" />
               <span className="text-xs text-fg-muted">Confira os últimos 8 caracteres para cadastrar um novo veículo.</span>
             </label>}
             {actionable && <label className="flex flex-col gap-1">Veículo

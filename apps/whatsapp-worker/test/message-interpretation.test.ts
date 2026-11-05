@@ -35,6 +35,15 @@ describe('interpretação multimodal', () => {
     expect(JSON.stringify(request)).toContain('America/Sao_Paulo');
   });
 
+  it('solicita leitura detalhada de chassi em fotos', () => {
+    const request = buildInterpretationRequest({
+      message: { key: 'foto', body: 'Entrega amanhã às 9', quotedKey: null, timestamp: '2026-11-05T20:14:03Z' },
+      context: [], image: { mimeType: 'image/jpeg', data: 'Zm90bw==' }, timezone: 'America/Sao_Paulo',
+    });
+    expect(request.generationConfig).toMatchObject({ mediaResolution: 'MEDIA_RESOLUTION_HIGH' });
+    expect(request.contents[0]?.parts[0]).toMatchObject({ text: expect.stringMatching(/para-brisa/i) });
+  });
+
   it('valida resposta Gemini e rejeita saída não estruturada', () => {
     expect(parseGeminiResponse({ candidates: [{ content: { parts: [{ text: '{"vehicles":[],"uncertain":false}' }] } }] })).toEqual({ vehicles: [], uncertain: false });
     expect(() => parseGeminiResponse({ candidates: [] })).toThrow();
