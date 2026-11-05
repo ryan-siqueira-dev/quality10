@@ -39,11 +39,21 @@ export interface GroupTarget {
   jid: string | null;
   /** Com nome configurado, o JID vem sempre da resolução na conexão; nunca de um valor antigo. */
   nameRequired: boolean;
+  testJid?: string | null;
+  testNameRequired?: boolean;
+}
+
+export function allowedGroupJids(target: GroupTarget): string[] {
+  return [...new Set([target.jid, target.testJid].filter((jid): jid is string => Boolean(jid && jid.endsWith('@g.us'))))];
 }
 
 /** Sem grupo resolvido não se ingere nem se envia nada. */
 export function isGroupBlocked(target: GroupTarget): boolean {
   return target.nameRequired && target.jid === null;
+}
+
+export function isOutboxBlocked(target: GroupTarget): boolean {
+  return isGroupBlocked(target) || Boolean(target.testNameRequired && !target.testJid) || allowedGroupJids(target).length === 0;
 }
 
 /** Never send private chats to the interpretation service. */

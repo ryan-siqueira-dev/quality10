@@ -230,3 +230,17 @@ describe('lista de veículos sem foto', () => {
     expect(db.vehicles.get(vehicleId)?.photoMessageId).toBe(photoOutcome.messageId);
   });
 });
+
+it('não associa veículo de lista nem foto a veículo do outro grupo', async () => {
+  const db = new MemoryDb();
+  const list = build({ kind: 'text', body: LIST_TEXT, ts: LIST_TS, mediaName: 'duas-listas' });
+  const main = await ingestMessage(db, { ...list, chatJid: 'main@g.us', messageKey: 'main-list' }, { isolateGroups: true }, silentLogger);
+  const test = await ingestMessage(db, { ...list, chatJid: 'test@g.us', messageKey: 'test-list' }, { isolateGroups: true }, silentLogger);
+  expect(main.vehicleIds).toHaveLength(3);
+  expect(test.vehicleIds).toHaveLength(3);
+  expect(db.vehicles.size).toBe(6);
+  const photo = build({ kind: 'image', body: 'LVUGTBHD6VD030171', ts: LIST_TS, mediaName: 'duas-fotos' });
+  const result = await ingestMessage(db, { ...photo, chatJid: 'test@g.us', messageKey: 'test-photo' }, { isolateGroups: true }, silentLogger);
+  expect(test.vehicleIds).toContain(result.vehicleIds[0]);
+  expect(main.vehicleIds).not.toContain(result.vehicleIds[0]);
+});

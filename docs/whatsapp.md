@@ -40,9 +40,20 @@ Para descobrir o JID do grupo: ao conectar, o worker registra a lista de grupos 
 conter dados privados. Com `WHATSAPP_GROUP_NAME`, o próprio
 worker localiza o grupo nessa lista a cada conexão e grava o JID em
 `business_settings.whatsapp_group_jid`. A busca ignora acentos, pontuação e caixa, e só aceita uma
-correspondência: nome ausente ou repetido gera o log `wa_group_unresolved` e o worker não ingere nem
-envia nada até a próxima conexão resolver o grupo. Sem `WHATSAPP_GROUP_NAME`, use o JID direto em
-`WHATSAPP_GROUP_JID` ou na tela Configurações.
+correspondência: nome ausente ou repetido gera o log `wa_group_unresolved`. Sem
+`WHATSAPP_GROUP_NAME`, use o JID direto em `WHATSAPP_GROUP_JID` ou na tela Configurações.
+
+Para receber também um grupo de teste, configure `WHATSAPP_TEST_GROUP_NAME` ou
+`WHATSAPP_TEST_GROUP_JID` no ambiente do worker. Quando ambos são definidos, o nome tem precedência
+e precisa ter uma única correspondência; uma falha gera `wa_test_group_unresolved`. Os dois grupos
+usam o mesmo Supabase configurado em `SUPABASE_URL`. A fila de interpretação consulta os dois
+separadamente e a resposta de conclusão é enviada ao grupo de origem do veículo. Veículos criados
+manualmente sem mensagens vinculadas usam o grupo principal; vínculos contraditórios geram falha
+em vez de enviar ao grupo errado. Enquanto um grupo configurado por nome não estiver resolvido, o
+outbox fica suspenso para evitar consumir envios destinados a um grupo indisponível. O recebimento
+do outro grupo resolvido continua ativo. Em modo de dois grupos, o OCR e a associação legada não
+fundem veículos de origens diferentes; se a origem for desconhecida, não fazem a fusão automática.
+
 
 ## Persistência da sessão
 

@@ -55,10 +55,10 @@ export interface IngestCandidate {
 
 export function decideIngest(
   message: IngestCandidate,
-  targetGroupJid: string | null,
+  targetGroupJid: string | readonly string[] | null,
 ): IngestDecision {
   if (!message.chatJid) return { ingest: false, reason: 'no_chat' };
-  if (targetGroupJid && message.chatJid !== targetGroupJid) {
+  if (targetGroupJid && !(typeof targetGroupJid === 'string' ? [targetGroupJid] : targetGroupJid).includes(message.chatJid)) {
     return { ingest: false, reason: 'other_group' };
   }
   // A conta do worker (próprio usuário) pode mandar fotos de teste no grupo;
@@ -77,9 +77,9 @@ export function decideIngest(
  * outros grupos antes de baixar mídia. Eventos individuais permitem sincronizar a conta;
  * decideIngest impede que mensagens de outros chats sejam gravadas.
  */
-export function makeShouldIgnoreJid(targetGroupJid: string | null): (jid: string) => boolean {
+export function makeShouldIgnoreJid(targetGroupJid: string | readonly string[] | null): (jid: string) => boolean {
   return (jid: string): boolean => {
     if (!targetGroupJid) return false;
-    return jid.endsWith('@g.us') && jid !== targetGroupJid;
+    return jid.endsWith('@g.us') && !(typeof targetGroupJid === 'string' ? [targetGroupJid] : targetGroupJid).includes(jid);
   };
 }

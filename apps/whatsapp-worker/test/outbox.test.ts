@@ -401,3 +401,79 @@ describe('outbox em modo simulação', () => {
     expect(item?.lastError).toBe('missing_whatsapp_group_jid');
   });
 });
+
+describe('destino do grupo de origem', () => {
+  it.each(['image', 'text'] as const)('responde no grupo de origem para mensagem %s', async (kind) => {
+    const db = seedDb();
+    const message = await db.insertMessage({ messageKey: 'wa:test-original', messageId: 'msg', chatJid: 'test@g.us', senderId: null, senderName: null, messageTs: new Date(), kind, body: null, mediaPath: null, quotedMessageKey: null, extractedDeliveryTime: null });
+    const vehicleId = await seedVehicle(db);
+    await db.updateVehicle(vehicleId, { originalMessageKey: 'wa:test-original' });
+    db.addOutboxItem({ idempotencyKey: 'outbox-group-test', vehicleId, quotedMessageKey: kind === 'image' ? 'wa:test-original' : null });
+    let target = '';
+    const transport: OutboxTransport = { simulated: true, async send(jid) { target = jid; } };
+    await processOutbox(db, transport, silentLogger, { groupJidFallback: 'main@g.us', allowedGroupJids: ['main@g.us', 'test@g.us'] });
+    expect(message.inserted).toBe(true);
+    expect(target).toBe('test@g.us');
+  });
+});
+
+it('não envia quando a origem do veículo é um grupo não autorizado', async () => {
+  const db = seedDb();
+  await db.insertMessage({ messageKey: 'wa:other', messageId: 'msg-other', chatJid: 'other@g.us', senderId: null, senderName: null, messageTs: new Date(), kind: 'text', body: null, mediaPath: null, quotedMessageKey: null, extractedDeliveryTime: null });
+  const vehicleId = await seedVehicle(db);
+  await db.updateVehicle(vehicleId, { originalMessageKey: 'wa:other' });
+  const outboxId = db.addOutboxItem({ idempotencyKey: 'bad-origin', vehicleId, quotedMessageKey: null });
+  let sent = false;
+  await processOutbox(db, { simulated: true, async send() { sent = true; } }, silentLogger, { allowedGroupJids: ['main@g.us', 'test@g.us'] });
+  expect(sent).toBe(false);
+  expect(db.outbox.get(outboxId)?.status).toBe('failed');
+});
+
+it('usa a mensagem vinculada quando o veículo não tem mensagem original', async () => {
+  const db = seedDb();
+  const message = await db.insertMessage({ messageKey: 'wa:list', messageId: 'msg-list', chatJid: 'test@g.us', senderId: null, senderName: null, messageTs: new Date(), kind: 'text', body: null, mediaPath: null, quotedMessageKey: null, extractedDeliveryTime: null });
+  const vehicleId = await seedVehicle(db);
+  await db.insertVehicleMessage(vehicleId, message.id, 'delivery_time');
+  db.addOutboxItem({ idempotencyKey: 'list-origin', vehicleId, quotedMessageKey: null });
+  let target = '';
+  await processOutbox(db, { simulated: true, async send(jid) { target = jid; } }, silentLogger, { allowedGroupJids: ['main@g.us', 'test@g.us'] });
+  expect(target).toBe('test@g.us');
+});
+
+it('não envia quando o veículo tem vínculos com os dois grupos', async () => {
+  const db = seedDb();
+  const main = await db.insertMessage({ messageKey: 'main-link', messageId: 'm1', chatJid: 'main@g.us', senderId: null, senderName: null, messageTs: new Date(), kind: 'text', body: null, mediaPath: null, quotedMessageKey: null, extractedDeliveryTime: null });
+  const test = await db.insertMessage({ messageKey: 'test-link', messageId: 'm2', chatJid: 'test@g.us', senderId: null, senderName: null, messageTs: new Date(), kind: 'text', body: null, mediaPath: null, quotedMessageKey: null, extractedDeliveryTime: null });
+  const vehicleId = await seedVehicle(db);
+  await db.updateVehicle(vehicleId, { originalMessageKey: 'main-link' });
+  await db.insertVehicleMessage(vehicleId, main.id, 'related');
+  await db.insertVehicleMessage(vehicleId, test.id, 'related');
+  const outboxId = db.addOutboxItem({ idempotencyKey: 'ambiguous-origin', vehicleId, quotedMessageKey: null });
+  let sent = false;
+  await processOutbox(db, { simulated: true, async send() { sent = true; } }, silentLogger, { allowedGroupJids: ['main@g.us', 'test@g.us'] });
+  expect(sent).toBe(false);
+  expect(db.outbox.get(outboxId)?.status).toBe('failed');
+});
+
+it('recusa citação de grupo diferente do destino do veículo', async () => {
+  const db = seedDb();
+  await db.insertMessage({ messageKey: 'source-test', messageId: 'm1', chatJid: 'test@g.us', senderId: null, senderName: null, messageTs: new Date(), kind: 'text', body: null, mediaPath: null, quotedMessageKey: null, extractedDeliveryTime: null });
+  await db.insertMessage({ messageKey: 'source-main', messageId: 'm2', chatJid: 'main@g.us', senderId: null, senderName: null, messageTs: new Date(), kind: 'text', body: null, mediaPath: null, quotedMessageKey: null, extractedDeliveryTime: null });
+  const vehicleId = await seedVehicle(db);
+  await db.updateVehicle(vehicleId, { originalMessageKey: 'source-test' });
+  const id = db.addOutboxItem({ idempotencyKey: 'cross-quote', vehicleId, quotedMessageKey: 'source-main' });
+  let sent = false;
+  await processOutbox(db, { simulated: true, async send() { sent = true; } }, silentLogger, { allowedGroupJids: ['main@g.us', 'test@g.us'] });
+  expect(sent).toBe(false);
+  expect(db.outbox.get(id)?.status).toBe('failed');
+});
+
+it('usa o grupo da citação quando não há outra origem vinculada', async () => {
+  const db = seedDb();
+  await db.insertMessage({ messageKey: 'quote-only', messageId: 'msg', chatJid: 'test@g.us', senderId: null, senderName: null, messageTs: new Date(), kind: 'image', body: null, mediaPath: null, quotedMessageKey: null, extractedDeliveryTime: null });
+  const vehicleId = await seedVehicle(db);
+  db.addOutboxItem({ idempotencyKey: 'quote-only-outbox', vehicleId, quotedMessageKey: 'quote-only' });
+  let target = '';
+  await processOutbox(db, { simulated: true, async send(jid) { target = jid; } }, silentLogger, { allowedGroupJids: ['main@g.us', 'test@g.us'] });
+  expect(target).toBe('test@g.us');
+});

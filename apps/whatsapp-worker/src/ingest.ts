@@ -18,7 +18,7 @@ import {
   type VehiclePatch,
   type WorkerDb,
 } from './db.js';
-import { pickIdentityMatch } from './identity.js';
+import { filterIdentityCandidatesByGroup, pickIdentityMatch } from './identity.js';
 import type { Logger } from './logger.js';
 
 const RECENT_MESSAGES_LIMIT = 50;
@@ -31,6 +31,7 @@ export interface IngestContext {
   messageId?: string | null;
   photoBuffer?: Buffer | null;
   deferToInterpretation?: boolean;
+  isolateGroups?: boolean;
 }
 
 export interface IngestOutcome {
@@ -41,6 +42,7 @@ export interface IngestOutcome {
 
 export interface CandidateApplyContext {
   whatsappSendStatus: string | null;
+  isolateGroups?: boolean;
 }
 
 export interface CandidateApplyResult {
@@ -128,7 +130,9 @@ export async function applyCandidates(
     const byPhoto =
       (await db.findVehicleByPhotoMessageId(photoRow.id)) ??
       (await db.findVehicleByOriginalMessageKey(candidate.photoMessageKey));
-    const identityMatch = byPhoto ? null : pickIdentityMatch(await db.findVehiclesByIdentity(identity), identity);
+    const identityCandidates = byPhoto ? [] : await db.findVehiclesByIdentity(identity);
+    const scopedCandidates = ctx.isolateGroups ? await filterIdentityCandidatesByGroup(db, identityCandidates, photoRow.chatJid) : identityCandidates;
+    const identityMatch = byPhoto ? null : pickIdentityMatch(scopedCandidates, identity);
     const existing = byPhoto ?? (identityMatch && !identityMatch.ambiguous ? identityMatch.vehicle : null);
 
     let vehicleId: string;
@@ -236,12 +240,15 @@ export async function applyVehicleList(
   entries: VehicleListEntry[],
   timezone: string,
   logger: Logger,
+  isolateGroups = false,
 ): Promise<string[]> {
   const vehicleIds: string[] = [];
   for (const entry of entries) {
     const deliveryAt = resolveListEntryDeliveryAt(entry, listRow.messageTs, timezone);
     const identity: VehicleIdentity = { plate: null, vin: entry.vin, vinSuffix: entry.vinSuffix };
-    const match = pickIdentityMatch(await db.findVehiclesByIdentity(identity), identity);
+    const candidates = await db.findVehiclesByIdentity(identity);
+    const scopedCandidates = isolateGroups ? await filterIdentityCandidatesByGroup(db, candidates, listRow.chatJid) : candidates;
+    const match = pickIdentityMatch(scopedCandidates, identity);
     const reviewFlags = !entry.checkDigitValid || deliveryAt === null;
 
     if (match && !match.ambiguous) {
@@ -366,7 +373,7 @@ export async function ingestMessage(
   if (kind === 'text' && isVehicleList(message.body)) {
     const entries = parseVehicleList(message.body);
     if (entries.length > 0) {
-      const vehicleIds = await applyVehicleList(db, row, entries, settings.timezone, logger);
+      const vehicleIds = await applyVehicleList(db, row, entries, settings.timezone, logger, ctx.isolateGroups);
       return { messageId, inserted: true, vehicleIds };
     }
   }
@@ -388,7 +395,7 @@ export async function ingestMessage(
     db,
     relevant,
     rows,
-    { whatsappSendStatus: 'pending' },
+    { whatsappSendStatus: 'pending', isolateGroups: ctx.isolateGroups },
     logger,
   );
 

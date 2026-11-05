@@ -8,8 +8,9 @@ import { loadConfig } from './config.js';
 import type { WorkerDb } from './db.js';
 import { createSupabaseDb } from './db.js';
 import {
+  allowedGroupJids,
   buildGroupTarget,
-  isGroupBlocked,
+  isOutboxBlocked,
   resolveGroupByName,
   type GroupCandidate,
   type GroupTarget,
@@ -19,7 +20,7 @@ import { createLogger, errorMessage, type Logger } from './logger.js';
 import { startHealthServer } from './health.js';
 import { createOcrEngine } from './ocr.js';
 import { processOcrJob } from './ocr-jobs.js';
-import { processInterpretationJob } from './interpretation-jobs.js';
+import { processInterpretationGroups } from './interpretation-jobs.js';
 import { createInterpretationRepository } from './interpretation-repository.js';
 import { interpretWithGemini } from './message-interpretation.js';
 import {
@@ -149,12 +150,13 @@ async function runClaimedJob(
   db: WorkerDb,
   logger: Logger,
   engine: ReturnType<typeof createOcrEngine>,
+  isolateGroups: boolean,
 ): Promise<boolean> {
   const job = await db.claimNextJob();
   if (!job) return false;
   logger.info('job_claimed', { jobId: job.id, type: job.type });
   if (job.type === 'ocr') {
-    await processOcrJob(db, job, engine, logger);
+    await processOcrJob(db, job, engine, logger, { isolateGroups });
   } else {
     await db.failJob(job.id, 'unsupported_job_type');
     logger.warn('job_unsupported', { jobId: job.id, type: job.type });
@@ -175,6 +177,12 @@ function startRealConnection(
   let saveCreds: (() => Promise<void>) | null = null;
 
   async function applyGroupName(groups: GroupCandidate[]): Promise<void> {
+    if (config.whatsappTestGroupName) {
+      const testResolution = resolveGroupByName(groups, config.whatsappTestGroupName);
+      target.testJid = testResolution.status === 'found' ? testResolution.jid : null;
+      if (testResolution.status === 'found') logger.info('wa_test_group_resolved', { name: config.whatsappTestGroupName, jid: testResolution.jid });
+      else logger.error('wa_test_group_unresolved', { name: config.whatsappTestGroupName, status: testResolution.status });
+    }
     if (!config.whatsappGroupName) return;
     const resolution = resolveGroupByName(groups, config.whatsappGroupName);
     if (resolution.status === 'found') {
@@ -195,14 +203,14 @@ function startRealConnection(
   async function handleUpsert(messages: WaMessage[]): Promise<void> {
     for (const message of messages) {
       try {
-        if (isGroupBlocked(target)) continue;
+        if (allowedGroupJids(target).length === 0) continue;
         const chatJid = message.key.remoteJid ?? null;
         const kind = extractWaKind(message);
         const fromMe = message.key.fromMe === true;
-        const decision = decideIngest({ fromMe, chatJid, kind, allowOwnText: config.interpretationEnabled && Boolean(config.geminiApiKey) }, target.jid);
+        const decision = decideIngest({ fromMe, chatJid, kind, allowOwnText: config.interpretationEnabled && Boolean(config.geminiApiKey) }, allowedGroupJids(target));
         if (!decision.ingest || chatJid === null) {
           if (!decision.ingest) {
-            const onTarget = chatJid !== null && chatJid === target.jid;
+            const onTarget = chatJid !== null && allowedGroupJids(target).includes(chatJid);
             if (decision.reason === 'from_me_text' && onTarget) {
               logger.info('wa_message_skipped', { reason: decision.reason, chatJid, kind });
             }
@@ -252,7 +260,7 @@ function startRealConnection(
           mediaPath: null,
           quotedMessageKey,
         };
-        await ingestMessage(db, incoming, { messageId, photoBuffer, deferToInterpretation: config.interpretationEnabled && Boolean(config.geminiApiKey) }, logger);
+        await ingestMessage(db, incoming, { messageId, photoBuffer, deferToInterpretation: config.interpretationEnabled && Boolean(config.geminiApiKey), isolateGroups: Boolean(config.whatsappTestGroupName || config.whatsappTestGroupJid) }, logger);
       } catch (error) {
         logger.error('wa_message_failed', { error: errorMessage(error) });
       }
@@ -295,7 +303,7 @@ function startRealConnection(
       // Eventos individuais são necessários para sincronizar a conta. A ingestão
       // continua restrita ao grupo configurado, inclusive durante a conexão.
       shouldIgnoreJid: (jid) =>
-        (isGroupBlocked(target) && jid.endsWith('@g.us')) || makeShouldIgnoreJid(target.jid)(jid),
+        makeShouldIgnoreJid(allowedGroupJids(target))(jid),
     });
     socket = sock;
     sock.ev.on('creds.update', () => {
@@ -461,6 +469,8 @@ async function main(): Promise<void> {
   const settingsJid = config.interpretationEnabled && !config.whatsappGroupJid && !config.whatsappGroupName
     ? (await db.getBusinessSettings()).whatsappGroupJid : null;
   const groupTarget = buildGroupTarget({ mode: config.mode, groupName: config.whatsappGroupName, groupJid: config.whatsappGroupJid, settingsJid, interpretationEnabled: config.interpretationEnabled });
+  groupTarget.testJid = config.whatsappTestGroupName ? null : config.whatsappTestGroupJid;
+  groupTarget.testNameRequired = Boolean(config.whatsappTestGroupName);
 
   let realConnection: Awaited<ReturnType<typeof startRealConnection>> | null = null;
   if (config.mode === 'simulation') {
@@ -503,9 +513,10 @@ async function main(): Promise<void> {
         'outbox',
         config.pollIntervalMs,
         () => {
-          if (isGroupBlocked(groupTarget)) return Promise.resolve();
+          if (config.mode === 'real' && isOutboxBlocked(groupTarget)) return Promise.resolve();
           return processOutbox(db, activeTransport, logger, {
             groupJidFallback: groupTarget.jid,
+            ...(config.mode === 'real' ? { allowedGroupJids: allowedGroupJids(groupTarget) } : {}),
           }).then(() => undefined);
         },
         logger,
@@ -519,7 +530,7 @@ async function main(): Promise<void> {
       async () => {
         let more = true;
         while (more) {
-          more = await runClaimedJob(db, logger, engine);
+          more = await runClaimedJob(db, logger, engine, Boolean(config.whatsappTestGroupName || config.whatsappTestGroupJid));
         }
       },
       logger,
@@ -530,11 +541,8 @@ async function main(): Promise<void> {
     const repository = interpretationRepository;
     const apiKey = config.geminiApiKey;
     stops.push(startLoop('message_interpretation', config.pollIntervalMs, async () => {
-      const chatJid = config.mode === 'simulation' ? (groupTarget.jid ?? 'simulated@g.us') : groupTarget.jid;
-      if (!chatJid || isGroupBlocked(groupTarget)) return;
-      const job = await repository.claim(chatJid);
-      if (!job) return;
-      await processInterpretationJob(repository, job, async (input) => {
+      const chatJids = config.mode === 'simulation' ? [groupTarget.jid ?? 'simulated@g.us'] : allowedGroupJids(groupTarget);
+      await processInterpretationGroups(repository, chatJids, async (input) => {
         const result = await interpretWithGemini({ apiKey, model: config.interpretationModel }, input);
         return result.interpretation;
       });

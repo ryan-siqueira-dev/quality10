@@ -12,3 +12,11 @@ describe('modelo de interpretação', () => {
     expect(loadConfig({ ...env, GEMINI_INTERPRETATION_MODEL: 'test-model' }).interpretationModel).toBe('test-model');
   });
 });
+
+it('permite configurar o segundo grupo sem substituir o principal', () => {
+  const config = loadConfig({ SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SECRET_KEY: 'test', WHATSAPP_GROUP_NAME: 'Principal', WHATSAPP_TEST_GROUP_NAME: 'Teste Quality10' });
+  expect(config.whatsappGroupName).toBe('Principal');
+  expect(config.whatsappTestGroupName).toBe('Teste Quality10');
+  expect(loadConfig({ SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SECRET_KEY: 'test', WHATSAPP_TEST_GROUP_JID: '123-456@g.us' }).whatsappTestGroupJid).toBe('123-456@g.us');
+  expect(() => loadConfig({ SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SECRET_KEY: 'test', WHATSAPP_TEST_GROUP_JID: 'person@s.whatsapp.net' })).toThrow();
+});

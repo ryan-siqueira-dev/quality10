@@ -9,7 +9,7 @@ import {
   type VehicleRecord,
   type WorkerDb,
 } from './db.js';
-import { pickIdentityMatch } from './identity.js';
+import { filterIdentityCandidatesByGroup, pickIdentityMatch, vehicleGroupJids } from './identity.js';
 import { errorMessage, type Logger } from './logger.js';
 
 const ocrJobPayloadSchema = z.object({
@@ -25,6 +25,7 @@ export async function processOcrJob(
   job: JobRecord,
   engine: OcrEngine,
   logger: Logger,
+  options: { isolateGroups?: boolean } = {},
 ): Promise<void> {
   try {
     const payload = ocrJobPayloadSchema.parse(job.payload);
@@ -75,7 +76,11 @@ export async function processOcrJob(
       const others = (await db.findVehiclesByIdentity(identity)).filter(
         (candidate) => candidate.id !== vehicle.id,
       );
-      const match = pickIdentityMatch(others, identity);
+      const origins = options.isolateGroups ? await vehicleGroupJids(db, vehicle) : [];
+      const candidates = options.isolateGroups
+        ? await filterIdentityCandidatesByGroup(db, others, origins.length === 1 ? origins[0]! : null)
+        : others;
+      const match = pickIdentityMatch(candidates, identity);
       if (match?.ambiguous) {
         ambiguous = true;
       } else if (match) {

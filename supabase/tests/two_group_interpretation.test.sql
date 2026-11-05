@@ -1,0 +1,16 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path = public, extensions;
+select plan(3);
+insert into public.whatsapp_messages(message_key, chat_jid, message_ts, kind, interpret_with_ai) values ('two-main','main@g.us',now(),'text',true), ('two-test','test@g.us',now(),'text',true);
+select * from public.claim_message_interpretation_job('main@g.us');
+select * from public.claim_message_interpretation_job('test@g.us');
+select public.finish_message_interpretation_job((select j.id from public.message_interpretation_jobs j join public.whatsapp_messages m on m.id=j.message_id where m.message_key='two-main'), 1, '{"uncertain":false,"vehicles":[{"action":"upsert","plate":"ABC1D23","uncertain":false}]}'::jsonb);
+select public.finish_message_interpretation_job((select j.id from public.message_interpretation_jobs j join public.whatsapp_messages m on m.id=j.message_id where m.message_key='two-test'), 1, '{"uncertain":false,"vehicles":[{"action":"upsert","plate":"ABC1D23","uncertain":false}]}'::jsonb);
+insert into public.whatsapp_messages(message_key, chat_jid, message_ts, kind, interpret_with_ai) values ('two-test-ready','test@g.us',now(),'text',true);
+select * from public.claim_message_interpretation_job('test@g.us');
+select lives_ok($$select public.finish_message_interpretation_job((select j.id from public.message_interpretation_jobs j join public.whatsapp_messages m on m.id=j.message_id where m.message_key='two-test-ready'), 1, '{"uncertain":false,"vehicles":[{"action":"ready","plate":"ABC1D23","uncertain":false}]}'::jsonb)$$, 'processa conclusão no grupo de teste');
+select is((select status::text from public.vehicles where original_message_key='two-test'), 'ready', 'conclui veículo do grupo de teste');
+select is((select status::text from public.vehicles where original_message_key='two-main'), 'waiting', 'mantém veículo do grupo principal');
+select * from finish();
+rollback;

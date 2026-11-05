@@ -158,3 +158,18 @@ describe('mensagem citada', () => {
     expect(extractWaQuotedId({ message: {} })).toBeNull();
   });
 });
+
+describe('dois grupos autorizados', () => {
+  it('aceita ambos os grupos e rejeita outros grupos e conversas privadas', () => {
+    const groups = ['main@g.us', 'test@g.us'];
+    expect(decideIngest({ fromMe: false, chatJid: 'main@g.us', kind: 'text' }, groups).ingest).toBe(true);
+    expect(decideIngest({ fromMe: false, chatJid: 'test@g.us', kind: 'image' }, groups).ingest).toBe(true);
+    expect(decideIngest({ fromMe: false, chatJid: 'other@g.us', kind: 'image' }, groups).ingest).toBe(false);
+    expect(decideIngest({ fromMe: false, chatJid: 'private@s.whatsapp.net', kind: 'text' }, groups).ingest).toBe(false);
+    const ignore = makeShouldIgnoreJid(groups);
+    expect(ignore('main@g.us')).toBe(false);
+    expect(ignore('test@g.us')).toBe(false);
+    expect(ignore('other@g.us')).toBe(true);
+    expect(ignore('private@s.whatsapp.net')).toBe(false);
+  });
+});

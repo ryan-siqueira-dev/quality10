@@ -225,6 +225,11 @@ export class MemoryDb implements WorkerDb {
     return Promise.resolve(null);
   }
 
+  getVehicleMessageChats(vehicleId: string): Promise<string[]> {
+    return Promise.resolve(this.vehicleMessages.filter((link) => link.vehicleId === vehicleId)
+      .flatMap((link) => { const message = this.messages.get(link.messageId); return message ? [message.chatJid] : []; }));
+  }
+
   insertVehicleMessage(vehicleId: string, messageId: string, relation: RelationKind): Promise<void> {
     const exists = this.vehicleMessages.some(
       (link) => link.vehicleId === vehicleId && link.messageId === messageId,

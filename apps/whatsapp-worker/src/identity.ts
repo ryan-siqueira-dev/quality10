@@ -31,3 +31,23 @@ export function pickIdentityMatch(
   }
   return null;
 }
+
+/** In multi-group mode, merge only when all known messages have the same origin. */
+export async function vehicleGroupJids(db: import('./db.js').WorkerDb, vehicle: VehicleRecord): Promise<string[]> {
+  const chats = await db.getVehicleMessageChats(vehicle.id);
+  if (vehicle.originalMessageKey) {
+    const origin = await db.getMessageByKey(vehicle.originalMessageKey);
+    if (!origin) throw new Error('origin_message_not_found');
+    chats.push(origin.chatJid);
+  }
+  return [...new Set(chats)];
+}
+
+export async function filterIdentityCandidatesByGroup(db: import('./db.js').WorkerDb, vehicles: VehicleRecord[], chatJid: string | null): Promise<VehicleRecord[]> {
+  if (!chatJid) return [];
+  const matches = await Promise.all(vehicles.map(async (vehicle) => {
+    const chats = await vehicleGroupJids(db, vehicle);
+    return chats.length === 1 && chats[0] === chatJid ? vehicle : null;
+  }));
+  return matches.filter((vehicle): vehicle is VehicleRecord => vehicle !== null);
+}

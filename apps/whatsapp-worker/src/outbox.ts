@@ -114,6 +114,7 @@ export interface ProcessOutboxOptions {
   staleSendingMs?: number;
   now?: Date;
   groupJidFallback?: string | null;
+  allowedGroupJids?: readonly string[];
 }
 
 export interface OutboxRunResult {
@@ -140,6 +141,23 @@ export async function processOutbox(
     try {
       const settings = await db.getBusinessSettings();
       let target = settings.whatsappGroupJid ?? options.groupJidFallback ?? null;
+      if (options.allowedGroupJids && item.vehicleId) {
+        const vehicle = await db.findVehicleById(item.vehicleId);
+        if (!vehicle) throw new Error('vehicle_not_found');
+        const origin = vehicle.originalMessageKey ? await db.getMessageByKey(vehicle.originalMessageKey) : null;
+        if (vehicle.originalMessageKey && !origin) throw new Error('origin_message_not_found');
+        const chats = await db.getVehicleMessageChats(item.vehicleId);
+        if (origin) chats.push(origin.chatJid);
+        if (chats.length === 0 && item.quotedMessageKey) {
+          const quotedOrigin = await db.getMessageByKey(item.quotedMessageKey);
+          if (!quotedOrigin) throw new Error('origin_message_not_found');
+          chats.push(quotedOrigin.chatJid);
+        }
+        const uniqueChats = [...new Set(chats)];
+        if (uniqueChats.length > 1) throw new Error('ambiguous_vehicle_group');
+        if (uniqueChats.length === 1) target = uniqueChats[0] ?? null;
+        if (target && !options.allowedGroupJids.includes(target)) throw new Error('group_not_allowed');
+      }
       if (!target && transport.simulated) {
         target = SIMULATION_TARGET;
       }
@@ -149,6 +167,7 @@ export async function processOutbox(
       let quote: OutboxQuote | null = null;
       if (item.quotedMessageKey) {
         const quoted = await db.getMessageByKey(item.quotedMessageKey);
+        if (quoted && options.allowedGroupJids && quoted.chatJid !== target) throw new Error('quote_group_mismatch');
         if (quoted && quoted.messageId) {
           quote = {
             remoteJid: quoted.chatJid,

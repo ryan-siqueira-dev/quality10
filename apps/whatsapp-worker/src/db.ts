@@ -172,6 +172,7 @@ export interface WorkerDb {
   getMessageByKey(messageKey: string): Promise<MessageRecord | null>;
   getMessageByMessageId(messageId: string): Promise<MessageRecord | null>;
   getMessagesByKeys(messageKeys: string[]): Promise<MessageRecord[]>;
+  getVehicleMessageChats(vehicleId: string): Promise<string[]>;
   insertVehicle(vehicle: VehicleInsert): Promise<string>;
   updateVehicle(vehicleId: string, patch: VehiclePatch): Promise<void>;
   findVehicleById(vehicleId: string): Promise<VehicleRecord | null>;
@@ -552,6 +553,16 @@ export class SupabaseWorkerDb implements WorkerDb {
     fail(error);
     const row = data ? asRecord(data) : null;
     return row ? mapMessage(row) : null;
+  }
+
+  async getVehicleMessageChats(vehicleId: string): Promise<string[]> {
+    const { data, error } = await this.client.from('vehicle_messages')
+      .select('whatsapp_messages!inner(chat_jid)').eq('vehicle_id', vehicleId);
+    fail(error);
+    return asRecordList(data).flatMap((row) => {
+      const message = asRecord(row.whatsapp_messages);
+      return typeof message.chat_jid === 'string' ? [message.chat_jid] : [];
+    });
   }
 
   async getMessagesByKeys(messageKeys: string[]): Promise<MessageRecord[]> {

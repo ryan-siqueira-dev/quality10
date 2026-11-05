@@ -24,3 +24,21 @@ export async function processInterpretationJob(
     await repository.retry(job.id, job.attempts, error instanceof Error ? error.message.slice(0, 300) : 'interpretation_failed');
   }
 }
+
+/** Claim at most one job per group on each poll so neither group starves. */
+export async function processInterpretationGroups(
+  repository: InterpretationJobRepository & { claim(chatJid: string): Promise<InterpretationJob | null> },
+  chatJids: readonly string[],
+  interpret: (input: InterpretationInput) => Promise<MessageInterpretation>,
+): Promise<void> {
+  const errors: unknown[] = [];
+  for (const chatJid of chatJids) {
+    try {
+      const job = await repository.claim(chatJid);
+      if (job) await processInterpretationJob(repository, job, interpret);
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  if (errors.length) throw errors[0];
+}

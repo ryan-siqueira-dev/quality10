@@ -24,3 +24,18 @@ import { mapInterpretationMessage } from '../src/interpretation-repository.js';
 it('preserva o remetente ao montar o contexto da mensagem', () => {
   expect(mapInterpretationMessage({ message_key: 'm1', chat_jid: 'g@g.us', message_ts: '2026-11-04T12:00:00Z', body: 'Olá', quoted_message_key: null, media_path: null, kind: 'text', sender_name: 'Pessoa', sender_id: 'id' })).toMatchObject({ senderName: 'Pessoa', senderId: 'id' });
 });
+
+it('processa uma tarefa de cada grupo sem deixar o segundo esperando o primeiro esvaziar', async () => {
+  const { processInterpretationGroups } = await import('../src/interpretation-jobs.js');
+  const repo = { claim: vi.fn(async (jid: string) => ({ id: jid, messageId: 'm1', attempts: 1 })), load: vi.fn().mockResolvedValue(input), complete: vi.fn().mockResolvedValue(undefined), retry: vi.fn().mockResolvedValue(undefined) };
+  await processInterpretationGroups(repo, ['main@g.us', 'test@g.us'], async () => result);
+  expect(repo.claim.mock.calls.map(([jid]) => jid)).toEqual(['main@g.us', 'test@g.us']);
+  expect(repo.complete.mock.calls.map(([id]) => id)).toEqual(['main@g.us', 'test@g.us']);
+});
+
+it('tenta o segundo grupo mesmo quando a consulta do primeiro falha', async () => {
+  const { processInterpretationGroups } = await import('../src/interpretation-jobs.js');
+  const repo = { claim: vi.fn(async (jid: string) => { if (jid === 'main@g.us') throw new Error('claim_failed'); return { id: jid, messageId: 'm1', attempts: 1 }; }), load: vi.fn().mockResolvedValue(input), complete: vi.fn().mockResolvedValue(undefined), retry: vi.fn().mockResolvedValue(undefined) };
+  await expect(processInterpretationGroups(repo, ['main@g.us', 'test@g.us'], async () => result)).rejects.toThrow('claim_failed');
+  expect(repo.complete).toHaveBeenCalledWith('test@g.us', 1, result);
+});
