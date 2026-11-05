@@ -141,7 +141,7 @@ export default async function PublicViewerPage() {
                         {vehicle.plate
                           ? formatPlate(vehicle.plate)
                           : vehicle.vin_suffix
-                            ? `Chassi final ${vehicle.vin_suffix}`
+                            ? vehicle.vin_suffix
                             : 'Sem identificação'}
                       </h2>
                       <Badge variant={STATUS_VARIANT[vehicle.status]}>

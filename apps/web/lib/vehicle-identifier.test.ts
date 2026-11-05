@@ -11,9 +11,9 @@ describe('vehicleIdentifier', () => {
   it('usa o sufixo do chassi, o mesmo que aparece no vidro, quando não há placa', () => {
     expect(
       vehicleIdentifier({ plate: null, vin: 'LVUGTBHD6VD030171', vinSuffix: 'VD030171' }),
-    ).toBe('Chassi final VD030171');
+    ).toBe('VD030171');
     expect(vehicleIdentifier({ plate: null, vin: null, vinSuffix: 'VD665965' })).toBe(
-      'Chassi final VD665965',
+      'VD665965',
     );
   });
 
