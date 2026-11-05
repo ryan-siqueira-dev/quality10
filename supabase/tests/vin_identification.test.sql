@@ -28,12 +28,11 @@ select throws_ok(
   'a chassis number must have exactly 17 characters'
 );
 
-select throws_ok(
-  $$insert into public.vehicles (received_at, vin) values (now(), 'LVUGTBHD6VD030171')$$,
-  '23505',
-  null,
-  'a chassis number identifies only one vehicle'
+select lives_ok(
+  $$insert into public.vehicles (id, received_at, vin) values ('00000000-0000-4000-8000-0000000002af', now(), 'LVUGTBHD6VD030171')$$,
+  'a chassis number can have multiple wash entries'
 );
+delete from public.vehicles where id = '00000000-0000-4000-8000-0000000002af';
 
 -- Veículo que entrou por lista de texto: sem foto.
 insert into public.vehicles (id, received_at, vin, status)

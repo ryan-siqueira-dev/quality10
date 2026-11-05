@@ -94,3 +94,68 @@ it('contabiliza tokens de raciocínio separadamente ao medir custo', async () =>
   });
   expect(result.usage).toEqual({ inputTokens: 100, outputTokens: 20, reasoningTokens: 50 });
 });
+
+describe('interpretação de texto antes da foto', () => {
+  const proposal = (overrides: Record<string, unknown> = {}) => ({ action: 'upsert', plate: null, vin: null, vinSuffix: null, model: null, color: null, predictedDeliveryAt: '2026-11-06T12:00:00-03:00', notes: 'Lavagem', sourceMessageKeys: ['m1'], uncertain: false, ...overrides });
+  const input = { message: { key: 'm1', body: 'ABC1D23 Lavagem', quotedKey: null, timestamp: '2026-11-05T12:00:00Z' }, context: [], timezone: 'America/Sao_Paulo', image: { mimeType: 'image/jpeg', data: 'Zm90bw==' } };
+  const response = (vehicle: ReturnType<typeof proposal>) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ vehicles: [vehicle], uncertain: false }) }] } }] }), { status: 200 });
+  it.each([
+    ['ABC1D23', { plate: 'ABC1D23' }],
+    ['abc-1d23', { plate: 'abc-1d23' }],
+    ['LNNBBDEE6VC016293', { vin: 'LNNBBDEE6VC016293' }],
+    ['6293', { vinSuffix: '6293' }],
+  ])('não envia foto quando texto contém %s', async (identifier, fields) => {
+    const bodies: string[] = [];
+    const fetcher: typeof fetch = async (_url, init) => { bodies.push(String(init?.body)); return response(proposal(fields)); };
+    await interpretWithGemini({ apiKey: 'test', model: 'test', fetcher }, { ...input, message: { ...input.message, body: identifier } });
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).not.toContain('Zm90bw==');
+  });
+  it('analisa foto somente depois do texto e preserva horário e observação', async () => {
+    const bodies: string[] = [];
+    const fetcher: typeof fetch = async (_url, init) => { bodies.push(String(init?.body)); return response(bodies.length === 1 ? proposal() : proposal({ plate: 'ABC1D23', notes: null, predictedDeliveryAt: null })); };
+    const result = await interpretWithGemini({ apiKey: 'test', model: 'test', fetcher }, { ...input, message: { ...input.message, body: 'Lavagem amanhã ao meio-dia' } });
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]).not.toContain('Zm90bw==');
+    expect(bodies[1]).toContain('Zm90bw==');
+    expect(result.interpretation.vehicles[0]).toMatchObject({ plate: 'ABC1D23', notes: 'Lavagem', predictedDeliveryAt: '2026-11-06T12:00:00-03:00' });
+  });
+});
+
+it('mantém dados do texto quando a foto não revela veículo', async () => {
+  const text = { action: 'upsert', plate: null, vin: null, vinSuffix: null, model: null, color: null, predictedDeliveryAt: null, notes: 'Lavagem', sourceMessageKeys: ['m1'], uncertain: true };
+  let calls = 0;
+  const fetcher: typeof fetch = async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ vehicles: ++calls === 1 ? [text] : [], uncertain: true }) }] } }] }), { status: 200 });
+  const result = await interpretWithGemini({ apiKey: 'test', model: 'test', fetcher }, { message: { key: 'm1', body: 'Lavagem', quotedKey: null, timestamp: '2026-11-05T12:00:00Z' }, context: [], timezone: 'America/Sao_Paulo', image: { mimeType: 'image/jpeg', data: 'Zm90bw==' } });
+  expect(result.interpretation.vehicles).toMatchObject([{ notes: 'Lavagem', plate: null, vin: null }]);
+});
+
+it('não cadastra identificação que não aparece no texto sem foto', async () => {
+  const proposal = { action: 'upsert', plate: 'ABC1D23', vin: null, vinSuffix: null, model: null, color: null, predictedDeliveryAt: null, notes: 'Lavagem', sourceMessageKeys: ['m1'], uncertain: false };
+  const fetcher: typeof fetch = async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ vehicles: [proposal], uncertain: false }) }] } }] }), { status: 200 });
+  const result = await interpretWithGemini({ apiKey: 'test', model: 'test', fetcher }, { message: { key: 'm1', body: 'Lavagem', quotedKey: null, timestamp: '2026-11-05T12:00:00Z' }, context: [], timezone: 'America/Sao_Paulo' });
+  expect(result.interpretation.vehicles[0]).toMatchObject({ plate: null, uncertain: true });
+});
+
+it.each([['LNNBBDEE6VC016293', 'VC016293'], [null, null]])('aceita resultado visual %s preservando o texto', async (vin, suffix) => {
+  const base = { action: 'upsert', plate: null, vin: null, vinSuffix: null, model: null, color: null, predictedDeliveryAt: '2026-11-06T09:00:00-03:00', notes: 'Lavagem', sourceMessageKeys: ['m1'], uncertain: false };
+  let calls = 0;
+  const fetcher: typeof fetch = async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ vehicles: [++calls === 1 ? base : { ...base, vin, vinSuffix: suffix, notes: null, predictedDeliveryAt: null }], uncertain: false }) }] } }] }), { status: 200 });
+  const result = await interpretWithGemini({ apiKey: 'test', model: 'test', fetcher }, { message: { key: 'm1', body: 'Lavagem amanhã às 9', quotedKey: null, timestamp: '2026-11-05T12:00:00Z' }, context: [], timezone: 'America/Sao_Paulo', image: { mimeType: 'image/jpeg', data: 'Zm90bw==' } });
+  expect(result.interpretation.vehicles[0]).toMatchObject({ vin, vinSuffix: suffix, notes: 'Lavagem', predictedDeliveryAt: '2026-11-06T09:00:00-03:00' });
+});
+
+it('não cria carro para imagem considerada irrelevante nas duas etapas', async () => {
+  const fetcher: typeof fetch = async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"vehicles":[],"uncertain":false}' }] } }] }), { status: 200 });
+  const result = await interpretWithGemini({ apiKey: 'test', model: 'test', fetcher }, { message: { key: 'm1', body: 'Obrigado', quotedKey: null, timestamp: '2026-11-05T12:00:00Z' }, context: [], timezone: 'America/Sao_Paulo', image: { mimeType: 'image/jpeg', data: 'Zm90bw==' } });
+  expect(result.interpretation.vehicles).toEqual([]);
+});
+
+it('não envia o texto ou o histórico na etapa que procura identificação na foto', async () => {
+  const requests: string[] = [];
+  const fetcher: typeof fetch = async (_url, init) => { requests.push(String(init?.body)); return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"vehicles":[],"uncertain":false}' }] } }] }), { status: 200 }); };
+  await interpretWithGemini({ apiKey: 'test', model: 'test', fetcher }, { message: { key: 'm1', body: 'Lavar amanhã', quotedKey: 'm0', timestamp: '2026-11-05T12:00:00Z' }, context: [{ key: 'm0', body: 'ABC1D23', quotedKey: null, timestamp: '2026-11-05T11:00:00Z' }], timezone: 'America/Sao_Paulo', image: { mimeType: 'image/jpeg', data: 'Zm90bw==' } });
+  expect(requests[1]).toContain('Zm90bw==');
+  expect(requests[1]).not.toContain('ABC1D23');
+  expect(requests[1]).not.toContain('Lavar amanhã');
+});
