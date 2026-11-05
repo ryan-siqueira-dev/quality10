@@ -1,9 +1,20 @@
-# OCR de placas
+# OCR de placas e chassi
 
-## Pipeline
+## Dois fluxos distintos
 
-1. **Validação** — formato de imagem e limite de tamanho (`OCR_MAX_BYTES`, padrão 10 MB).
-2. **Pré-processamento** (`packages/shared/src/ocr/preprocess.ts`, via `sharp`) — rotação EXIF,
+Com `MESSAGE_INTERPRETATION_ENABLED=true`, o worker interpreta a mensagem com Gemini em duas etapas:
+primeiro o texto e, quando necessário, a foto. Esse fluxo não enfileira o OCR anterior em paralelo
+para a mesma mensagem. Para regras de prioridade, final parcial e conclusão, veja
+[Interpretação de mensagens com IA](whatsapp.md#interpretação-de-mensagens-com-ia).
+
+O pipeline abaixo descreve os jobs de OCR usados pelo fluxo sem interpretação de mensagens e pelo
+cadastro manual por foto. Ele é independente de `GEMINI_INTERPRETATION_MODEL`.
+
+## Pipeline de OCR
+
+1. **Validação no serviço HTTP** — valida base64 e limite de tamanho (`OCR_MAX_BYTES`, padrão
+   10 MiB); esse limite é do `apps/ocr-service`, não um limite global do worker.
+2. **Pré-processamento do Tesseract** (`packages/shared/src/ocr/preprocess.ts`, via `sharp`) — rotação EXIF,
    redimensionamento, detecção heurística de regiões de placa, recortes-ancla por contraste e
    recortes guiados pela faixa azul Mercosul com deskew. Mantém também os candidatos clássicos:
    original, cinza+sharpen, limiar de binarização e faixas central/inferior.
@@ -18,24 +29,27 @@
    - Antiga: `ABC1234`
    - Código de estoque: `VD665965` (2 letras + 6 dígitos)
 6. **Confiança** — placa só é retornada quando um padrão válido é encontrado; caso contrário:
-   `plate: null` (**nunca inventa placa**). Com o Tesseract, a confiança combina a leitura das palavras
+   `plate: null`. O motor não deve inventar placa, mas uma leitura incorreta ainda pode ter formato
+   válido. Com o Tesseract, a confiança combina a leitura das palavras
    com o nº de correções aplicadas (máx. 2).
-7. **Revisão manual** — se `confidence < business_settings.low_ocr_confidence` (padrão 0.75), o
-   veículo recebe `needs_review = true`. Formato válido não significa placa correta: a confirmação
-   é sempre do operador.
+7. **Aplicação no worker** — placa e chassi só são aceitos como identificadores quando a
+   confiança de cada leitura atinge `business_settings.low_ocr_confidence` (padrão 0,75).
+   Resultados não aceitos, dados conflitantes e correspondências ambíguas podem exigir revisão;
+   uma placa já confirmada pelo operador não é substituída. Formato válido não garante leitura correta.
 
 ## Chassi (VIN)
 
 - **Chassi completo:** 17 caracteres, sem as letras I, O e Q. O dígito da posição 9 é verificado
   pela norma ISO 3779. Leitura com dígito inválido é descartada (`vin: null`): nunca se inventa um
   caractere.
-- **Sufixo:** o adesivo do vidro mostra só os últimos 8 caracteres (ex.: `VD665965`). Quando só o
-  sufixo é legível, ele é guardado em `vehicles.vin_suffix` e serve para casar com a lista de
-  entregas. O mesmo vale para a legenda da foto (ex.: `vc019144`).
-- **Casamento:** chassi completo > sufixo > placa. Se mais de um veículo casar no mesmo nível, o
-  sistema não funde e marca revisão.
-- **Fusão:** quando a leitura de uma foto identifica um veículo que já existe (ex.: criado pela
-  lista), a foto e os vínculos migram para ele (`merge_vehicle_into`) e o veículo temporário some.
+- **Sufixo no OCR:** o motor Gemini de OCR aceita os últimos oito caracteres (ex.: `VD665965`),
+  com letras e pelo menos quatro dígitos. O fluxo de interpretação de mensagens é diferente:
+  aceita finais de quatro a oito caracteres; finais menores que oito ficam marcados para revisão.
+- **Casamento no job de OCR:** chassi completo > sufixo > placa. Se mais de um veículo casar no
+  mesmo nível, o sistema não funde e marca revisão.
+- **Fusão no job de OCR:** quando a foto identifica um único veículo existente, a foto e seus
+  vínculos podem migrar para ele (`merge_vehicle_into`) e o veículo temporário é removido. No
+  fluxo de interpretação de mensagens, entradas novas criam atendimentos separados.
 
 ## Contrato do serviço HTTP (`apps/ocr-service`)
 
@@ -71,7 +85,8 @@ corpo HTTP é calculado a partir de `OCR_MAX_BYTES` para comportar a imagem codi
 - O detector de região é heurístico (recortes candidatos), não um modelo de detecção treinado.
 - O Tesseract tem baixa taxa de acerto em vidro refletivo, por isso a IA é a leitura principal.
 - A IA pode errar caracteres; o dígito verificador do chassi filtra boa parte desses erros, mas não
-  todos (sufixo de 8 caracteres não tem verificação).
+  todos (sufixos não têm verificação). A validação por dígito descrita acima é do OCR Gemini;
+  na interpretação de mensagens o banco valida o formato, sem verificar o dígito ISO 3779.
 - A extração de horários de texto (`delivery-time.ts`) cobre formatos comuns em pt-BR
   (`16h30`, `16:30`, `às 16h`, `16.30`); mensagens com formato incomum ficam sem previsão e
   entram na fila de revisão.

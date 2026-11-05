@@ -16,8 +16,8 @@ servidor.
   manualmente pelo proprietário em **Authentication → Users**. Mantenha o provedor Email ativo para
   login/recuperação e a opção de signup público desativada no projeto hospedado.
 - Não há usuários ou senhas no código.
-- Toda tabela tem RLS: leituras para `authenticated`; escritas conforme política; exclusão e
-  configurações restritas a admin.
+- As tabelas operacionais expostas têm RLS e privilégios específicos; usuários autenticados podem
+  ler dados operacionais conforme as políticas. Exclusão de veículos e configurações exigem admin.
 - Operações críticas passam por RPCs `SECURITY DEFINER` (`mark_vehicle_ready`, `transition_vehicle`,
   `update_vehicle_plate`, `update_vehicle_details`, `retry_outbox`, `delete_vehicle` — a última
   exige `is_admin()`).
@@ -40,17 +40,22 @@ demais usuários pelo Dashboard e atribua papéis adequados.
 ## Credenciais e segredos
 
 - `.env` no `.gitignore`; use `.env.example` como modelo (sem valores reais).
-- Logs do worker **redigem** chaves e truncam conteúdo de mensagens.
-- Sessão do WhatsApp (`WHATSAPP_AUTH_DIR`) contém credenciais — trate como segredo e use volume
-  restrito no servidor.
-- Storage privado: fotos e arquivos exigem sessão (URLs assinadas temporárias). Exceção: os veículos
-  exibidos em `/visualizacao` têm suas fotos liberadas a visitantes por URLs assinadas, com escopo
-  limitado pela política `vehicle photos public read`.
+- O logger do worker oculta valores em campos com nomes associados a segredos e trunca strings.
+  Isso não garante remoção de informação sensível de texto livre; proteja os logs.
+- Sessão do WhatsApp (`WHATSAPP_AUTH_DIR`) contém credenciais — trate como segredo e mantenha-o em diretório
+  persistente e com acesso restrito no computador que executa o worker.
+- Storage privado: fotos e arquivos exigem sessão (URLs assinadas temporárias). Exceção: a política
+  anônima permite acesso às fotos de veículos recebidos no dia atual em
+  `America/Sao_Paulo`; a página pública gera URLs assinadas de uma hora. A política de fotos não
+  herda o limite de 100 resultados do RPC público.
 
 ## Entradas e mídia
 
-- Validação com Zod em todas as entradas (web, simulador, OCR).
-- Limites: 10 MB por imagem (OCR) e MIME restrito no bucket de fotos.
+- Zod valida entradas em vários fluxos da web, do simulador e do serviço OCR; as RPCs também
+  aplicam suas próprias validações.
+- Limites independentes: o serviço OCR usa 10 MiB por padrão (configurável até 30 MiB); o simulador
+  aceita imagens de até 10 MiB e o formulário de foto manual até 15 MiB. O bucket está configurado
+  para 15 MiB e MIME JPEG, PNG ou WebP.
 
 ## Endurecimento já aplicado no código
 
@@ -65,10 +70,12 @@ demais usuários pelo Dashboard e atribua papéis adequados.
 - `supabase test db` verifica as permissões de gravação, a proteção contra autopromoção a admin e a
   RPC de edição limitada dos detalhes do veículo.
 - Bucket de Storage privado: leitura autenticada e, para a visualização pública, leitura anônima
-  restrita por RLS (`is_public_vehicle_photo`) às fotos dos veículos atualmente exibidos; escrita de
-  fotos é feita pelo worker (`service_role`).
-- Rotas POST da web validam `Origin`/`Sec-Fetch-Site`; headers de segurança (X-Frame-Options,
-  nosniff, Referrer-Policy, frame-ancestors) configurados.
+  restrita por RLS (`is_public_vehicle_photo`) às fotos dos veículos recebidos no dia atual. O
+  worker grava fotos como `service_role`; usuários autenticados também podem enviar fotos manuais
+  à própria pasta temporária `manual/<auth.uid()>/` e apagar arquivos dessa pasta ainda não usados.
+- A configuração da web adiciona headers como `X-Frame-Options`, `nosniff`, `Referrer-Policy` e
+  diretivas CSP de enquadramento, base e formulário. Existe um helper `isSameOrigin`, mas o código
+  atual não o invoca nas rotas; não se deve presumir validação global de `Origin`/`Sec-Fetch-Site`.
 
 ## Após o primeiro administrador (produção)
 

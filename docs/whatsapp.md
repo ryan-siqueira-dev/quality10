@@ -2,15 +2,14 @@
 
 ## Visão honesta
 
-A integração usa **Baileys** (`@whiskeysockets/baileys` 6.x), biblioteca **não oficial** baseada em
+A integração usa **Baileys** (`@whiskeysockets/baileys` `^7.0.0-rc14`), biblioteca **não oficial** baseada em
 engenharia reversa do WhatsApp Web. Consequências:
 
 - Pode **deixar de funcionar** após atualizações do WhatsApp sem aviso.
 - O WhatsApp pode **restringir/banir a conta** que automatizar envios. Use um número dedicado,
   não o número pessoal do proprietário.
-- **Não foi validada contra o WhatsApp real neste repositório** — o que existe e está testado é o
-  **modo simulação** (pipeline completo, sem conexão). A ativação real é uma etapa explícita,
-  descrita abaixo, e deve ser feita em ambiente controlado.
+- O projeto possui operação conectada ao WhatsApp real; os testes automatizados usam simulação
+  e não fazem chamadas à rede externa nem envios reais; alguns usam HTTP em loopback. Resultado de testes locais não garante entrega real.
 
 Nada aqui contorna controles de segurança da plataforma.
 
@@ -20,7 +19,7 @@ Nada aqui contorna controles de segurança da plataforma.
 | -------------------- | --------------- | -------------------------- | ------------------------------------------------------------------------------------------------------ |
 | Simulação (padrão)   | `simulation`    | `false`                    | Sem conexão. Envios são registrados como `simulated:true` no outbox/eventos. Nada sai para o WhatsApp. |
 | Real somente leitura | `real`          | `false`                    | Conecta e lê o grupo; **não envia** (outbox fica em `failed` com erro explícito `send_disabled`).      |
-| Real completo        | `real`          | `true`                     | Lê e envia `Pronto` citando a mensagem original.                                                       |
+| Real completo        | `real`          | `true`                     | Lê o grupo e envia confirmações pela fila de saída.                                                    |
 
 A trava é dupla: envio real só ocorre com **as duas** variáveis ativas.
 
@@ -29,14 +28,16 @@ A trava é dupla: envio real só ocorre com **as duas** variáveis ativas.
 1. Use um **número dedicado** e o celular disponível para escanear o QR.
 2. No servidor do worker, defina `WHATSAPP_MODE=real` e mantenha `WHATSAPP_ALLOW_REAL_SEND=false`.
 3. Reinicie o worker e escaneie o QR impresso no terminal (o estado da sessão fica em
-   `WHATSAPP_AUTH_DIR`; use volume persistente no Railway).
+   `WHATSAPP_AUTH_DIR`; mantenha essa pasta persistente).
 4. Confirme no dashboard que o status ficou `connected` e que as mensagens do grupo configurado
    (`WHATSAPP_GROUP_JID` ou `business_settings.whatsapp_group_jid`) estão sendo registradas.
 5. Somente após validar a leitura, defina `WHATSAPP_ALLOW_REAL_SEND=true` e faça um teste de
-   envio com um veículo de teste (via simulador ou mensagem real de teste).
+   envio com um veículo de teste. O simulador valida o fluxo sem envio real; a entrega real exige
+   uma verificação controlada no grupo correto.
 
-Para descobrir o JID do grupo: ao conectar, o worker imprime no terminal a lista de grupos da conta
-(JID + nome) e grava em `groups.json`. Com `WHATSAPP_GROUP_NAME` (ex.: `OMODA LAVACAO`), o próprio
+Para descobrir o JID do grupo: ao conectar, o worker registra a lista de grupos da conta
+(JID + nome) e a salva em `groups.json` dentro de `WHATSAPP_AUTH_DIR`. Esses registros podem
+conter dados privados. Com `WHATSAPP_GROUP_NAME`, o próprio
 worker localiza o grupo nessa lista a cada conexão e grava o JID em
 `business_settings.whatsapp_group_jid`. A busca ignora acentos, pontuação e caixa, e só aceita uma
 correspondência: nome ausente ou repetido gera o log `wa_group_unresolved` e o worker não ingere nem
@@ -46,7 +47,7 @@ envia nada até a próxima conexão resolver o grupo. Sem `WHATSAPP_GROUP_NAME`,
 ## Persistência da sessão
 
 - Estado multi-device salvo em `WHATSAPP_AUTH_DIR` (padrão `.wa-auth`).
-- **Sem volume persistente**, cada restart gera novo QR.
+- Se a sessão salva não estiver disponível, será necessário parear novamente por QR.
 - Backup: copie o conteúdo do diretório em local seguro (contém credenciais da sessão — trate
   como segredo; não commite).
 
@@ -77,8 +78,9 @@ curl -s localhost:8788/simulate/incoming -H 'content-type: application/json' -d 
 }'
 ```
 
-A mensagem vira `whatsapp_messages` + `vehicles` + jobs de OCR exatamente como uma mensagem real.
-Não é dado fictício de métrica: é o caminho de ingestão operando sem transporte.
+O simulador usa a mesma ingestão do transporte real. Com interpretação por IA ativada, a
+resposta HTTP confirma apenas o registro da mensagem; a criação do veículo ocorre depois, na fila
+de interpretação. Sem essa opção, aplica-se o fluxo anterior de associação e OCR.
 
 ## Interpretação de mensagens com IA
 
@@ -89,20 +91,32 @@ A ativação exige chave e uma fila de interpretação disponível; em modo real
 por nome ou JID. Sem grupo resolvido, o worker não processa mensagens. Com a opção desligada,
 o processamento anterior continua ativo e nenhuma tarefa de IA é criada.
 
-O worker envia à API Gemini a mensagem, a foto quando houver e até 20 mensagens recentes do
-mesmo grupo, além da mensagem citada se necessário. A fila só considera mensagens recebidas com
-a interpretação ativa; ela não reprocessa o histórico anterior. O processamento usa respostas
-estruturadas e valida as referências, identificações e dados antes de alterar veículos.
+O processamento é assíncrono e considera somente mensagens novas recebidas com a opção ativa;
+não reprocessa automaticamente o histórico. A primeira chamada à IA contém o texto ou legenda,
+o fuso configurado, até 20 mensagens anteriores do mesmo grupo e, se necessário, a mensagem
+citada. A imagem não é enviada nessa etapa. A IA identifica ação, placa, chassi, modelo, cor,
+previsão e observações; horários relativos usam o horário da mensagem e o fuso configurado.
 
-Identificação inequívoca permite criar ou complementar veículos. Dados conflitantes, referências
-incertas e identificações inválidas aparecem em **Mensagens para revisão** na operação, junto
-à mensagem original e, quando disponível, à foto. A confirmação é registrada no histórico;
-uma conclusão recebida não enfileira resposta e cancela envios pendentes. Pedidos já em envio
-podem não ser canceláveis. Falhas são tentadas novamente até cinco vezes; falhas definitivas
-aparecem na tela. Áudios não são interpretados.
+Se cada proposta do texto tiver uma placa válida, um chassi completo ou um final de chassi válido
+de quatro a oito caracteres, presente no texto, não há análise da imagem. Caso contrário, quando
+houver foto, a segunda chamada envia a imagem em alta resolução sem a legenda nem o histórico. O worker combina
+o resultado visual com a ação, o horário e as observações da primeira etapa quando há uma proposta
+em cada resposta. Identificações de entrada que a primeira chamada não encontra no próprio texto
+são descartadas. O resultado estruturado e suas referências são validados antes da gravação.
 
-No simulador, a resposta HTTP confirma o registro da mensagem: o veículo é criado de forma
-assíncrona. A IA interpreta os campos enviados na mensagem; o OCR anterior não roda em paralelo.
+Uma proposta de entrada válida cria um novo atendimento, mesmo que haja outro com a mesma placa ou
+chassi. Um carro sem identificação, identificado apenas por final de quatro a sete caracteres,
+com interpretação incerta ou sem previsão é criado com `needs_review = true`. Identificação
+inválida e conclusões ambíguas geram uma pendência em **Mensagens para revisão**. Uma resposta citada de conclusão tem
+prioridade para localizar o atendimento correspondente; sem citação aplicável, são considerados os
+atendimentos ainda não concluídos. Uma conclusão recebida não enfileira outro aviso e cancela envios
+pendentes ou falhos; pedidos já em envio podem não ser canceláveis.
+
+As tarefas usam até cinco tentativas; falhas definitivas podem ser reenfileiradas na tela. Áudios e
+outros tipos não são interpretados. No simulador, a resposta HTTP confirma o registro da mensagem,
+não o resultado da IA. Quando a interpretação está ativa, o OCR antigo não roda em paralelo para
+a mesma ingestão. A leitura visual e a interpretação de horários podem falhar; não se deve inferir
+que uma placa ou chassi existe apenas porque o processamento terminou.
 
 ## Lista de veículos em texto
 
@@ -121,15 +135,16 @@ Com a interpretação por IA desligada, aplicam-se as regras abaixo.
 
 ## Envio do `Pronto`
 
-- Texto: `Pronto` (fixo, igual ao que o funcionário envia no grupo real).
-- Só é enviado para veículo com **foto individual**. Veículo que entrou por lista de texto, sem
-  foto, muda de status normalmente, mas não gera resposta. Quando a foto chega e vincula ao veículo,
-  ele passa a ser elegível e a citação é a própria foto.
-- A citação da mensagem original usa o `message_id` registrado na ingestão; se a citação não for
-  possível, o envio segue sem citação e o fato fica registrado no evento.
-- Se a citação falhar em modo real, o worker tenta uma vez sem citação e registra `quoted:false`.
-- O resultado real de cada tentativa fica em `whatsapp_outbox` (status/attempts/last_error) e em
-  `vehicle_events` (`send_result`).
+- Ao marcar um veículo como pronto pela aplicação, a transição e a criação do item no outbox são
+  atômicas, com chave de idempotência por veículo.
+- Quando há foto e mensagem original citável, o corpo é `Pronto` e o envio tenta citar a mensagem.
+  Caso não haja uma foto citável, usa `Pronto: <identificador>` sem citação, preferindo o final do
+  chassi, depois o chassi completo e a placa. Sem foto citável nem identificador, a conclusão é
+  recusada até que haja identificação.
+- Se a citação falhar em modo real por erro relacionado a ela, o worker tenta uma vez sem citação e
+  registra `quoted:false`. O resultado fica em `whatsapp_outbox` e `vehicle_events`.
+- Uma confirmação de conclusão **recebida** no grupo é tratada pela interpretação de mensagens;
+  ela não gera outro `Pronto`, evitando resposta em cadeia.
 
 ## Tentativas de envio
 
@@ -147,7 +162,7 @@ Com a interpretação por IA desligada, aplicam-se as regras abaixo.
   local). Binds apenas em `127.0.0.1`.
 - Em produção: `SIMULATOR_ENABLED=false`.
 
-O worker oferece `GET /health` em um servidor independente do simulador. Em Railway, configure
-`HEALTH_HOST=0.0.0.0`, `HEALTH_PORT` e o healthcheck do serviço; mantenha a porta disponível apenas
-para o healthcheck da plataforma/rede privada. É um liveness check do processo, não uma verificação
+O worker oferece `GET /health` em um servidor independente do simulador. Por padrão ele escuta em
+`127.0.0.1:8789`; `HEALTH_HOST` e `HEALTH_PORT` são configuráveis. Mantenha o endpoint restrito
+à máquina ou à rede privada. É um liveness check do processo, não uma verificação
 de conectividade com o Supabase.

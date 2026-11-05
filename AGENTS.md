@@ -18,8 +18,8 @@ npm-workspaces monorepo (pt-BR domain: car wash management). `README.md` covers 
   npm test --workspace=packages/shared -- test/plate.test.ts
   npm test --workspace=apps/whatsapp-worker -- test/ingest.test.ts
   ```
-  Each workspace has its own Vitest. All tests are pure unit tests — no DB, no network, no real
-  WhatsApp sends. Never write a test that touches the network.
+  Each workspace has its own Vitest. Tests do not use a database, external network or real
+  WhatsApp sends; existing HTTP tests bind to loopback. Never write a test that touches the network.
 - DB tests are pgTAP, separate from Vitest (needs Docker):
   ```bash
   npx supabase start && npx supabase db reset && npx supabase test db   # supabase/tests/*.test.sql
@@ -33,7 +33,7 @@ npm-workspaces monorepo (pt-BR domain: car wash management). `README.md` covers 
 - `apps/web` — Next.js 16 App Router + Tailwind 4. Auth/role gating lives in `apps/web/proxy.ts`
   (Next 16's name for middleware) and `lib/access.ts`.
 - `apps/whatsapp-worker` — persistent Node process: outbox sender, message ingestion (simulator and
-  Baileys share `ingest.ts`), OCR jobs. Not serverless.
+  Baileys share `ingest.ts`), OCR and optional Gemini interpretation jobs. Not serverless.
 - `apps/ocr-service` — Fastify wrapper around the OCR engine (stable `POST /ocr/plate` contract).
 - `packages/shared` — pure domain (plates, delivery-time extraction, message association, reports,
   dates) plus the OCR engine (`src/ocr`). Logic used by more than one app goes here.
@@ -57,11 +57,20 @@ npm-workspaces monorepo (pt-BR domain: car wash management). `README.md` covers 
   `needs_review` for manual confirmation. Worker `OCR_MODE`: `internal` | `service` | `gemini`.
 - All period math uses `America/Sao_Paulo` via `date-fns-tz`; pt-BR inputs include time formats like
   `16h30` and plate formats Mercosul `ABC1D23` / old `ABC1234`.
-- Docs can lag the code: `docs/architecture.md` says Baileys 6.x, but `package.json` pins
-  `@whiskeysockets/baileys ^7.0.0-rc14` — trust the manifest.
-- Deploys: web on Vercel (root `apps/web`, builds `packages/shared` first), DB on Supabase, worker on
-  a VM with systemd 07:00–19:00 weekdays. Do not `supabase config push` — it would overwrite
-  production Auth settings (see `docs/deploy.md`).
+- With `MESSAGE_INTERPRETATION_ENABLED=true`, Gemini first interprets text and only receives the
+  image unless every text proposal has a valid plate, full VIN, or VIN suffix of 4–8 characters
+  present in the current text. Treat results as proposals: validate source keys and identifiers; never
+  invent them. New upserts create separate wash entries, including without identification or with
+  only a partial suffix (`needs_review`); `ready` targets existing entries and ambiguous matches require review. See
+  `docs/whatsapp.md` and `supabase/migrations/20261105210854_text_first_interpretation.sql`.
+- `vehicles.vin_suffix` permits 4–8 characters; repeated full VINs may belong to separate wash
+  entries. Do not assume VIN or suffix uniquely identifies an entry. The manual create and VIN
+  correction RPCs have their own duplicate checks.
+- Deploys: web on Vercel (root `apps/web`, builds `packages/shared` first), DB on Supabase, and
+  the active worker on this PC as systemd user service `quality10-worker-local.service`, running
+  continuously while the PC is on. It uses this checkout and built `apps/whatsapp-worker/dist`;
+  rebuilding and restarting changes the live worker. The checked-in OCI units are legacy examples.
+  See `docs/deploy.md`; do not `supabase config push` — it can overwrite production Auth settings.
 
 ## Conventions
 

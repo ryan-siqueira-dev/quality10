@@ -1,49 +1,48 @@
 # Relatórios — fórmulas e regras
 
-Todos os cálculos usam dados reais do banco, fuso `America/Sao_Paulo` (configurável em
-`business_settings.timezone`) e os dias/horas de funcionamento configurados. Implementação:
-`packages/shared/src/reports.ts`.
+Os relatórios diário, semanal, mensal e semestral usam os veículos consultados no banco, o fuso
+configurado em `business_settings.timezone` (padrão `America/Sao_Paulo`) e os dias e horas de
+funcionamento configurados. As fórmulas estão em `packages/shared/src/reports.ts`; o carregamento
+da web está em `apps/web/lib/report-data.ts`.
 
-## Definições base
+## Definições
 
-- **Recebido no período**: `received_at` dentro do período.
-- **Concluído no período**: `status = 'ready'` **e** `completed_at` dentro do período. Um veículo
-  nunca é contado duas vezes (uma linha = um veículo).
-
-- **Pendente**: recebidos no período com `status ≠ 'ready'`.
-- **Período**: end-exclusive; dia = 00:00→24:00 local; semana = segunda→domingo; mês = 1º→fim do
-  mês; semestre = jan–jun ou jul–dez.
+- **Recebido no período:** `received_at` dentro do intervalo.
+- **Concluído no período:** `status = 'ready'` e `completed_at` dentro do intervalo, mesmo que o
+  veículo tenha sido recebido antes dele.
+- **Pendente no diário:** veículo recebido no dia cujo status atual é diferente de `ready`.
+- Os intervalos incluem o início e excluem o fim. A semana começa na segunda-feira; o semestre é
+  janeiro–junho ou julho–dezembro. A série diária dos relatórios periódicos cobre todo o intervalo.
+- Cada linha da tabela é um atendimento. Um mesmo chassi pode aparecer em mais de um atendimento e
+  cada atendimento conta separadamente.
 
 ## Indicadores
 
-| Indicador | Fórmula | Condições |
-| --- | --- | --- |
-| Média por hora (diário) | `conclusões do dia ÷ workday_hours` | amostra ≥ 5 **e** dia de funcionamento |
-| Média por dia trabalhado | `conclusões ÷ dias trabalhados do período` | dias trabalhados = dias de `working_days` do período já iniciados até hoje (dias corridos ≠ trabalhados) |
-| Entregas no prazo | `completed_at ≤ predicted_delivery_at` | só com ambos os horários |
-| Entregas atrasadas | `completed_at > predicted_delivery_at` | idem |
-| Pontualidade | `no prazo ÷ (no prazo + atrasadas) × 100` | `null` sem amostra |
-| Tempo médio de lavagem | `média(completed_at − washing_started_at)` em minutos | só com ambos os horários |
-| Evolução % | `(atual − anterior) ÷ anterior × 100` | `null` se anterior = 0 |
-| Distribuição de atrasos | adiantado / no prazo / até 30 min / até 60 min / > 60 min | só conclusões com previsão |
+| Indicador | Cálculo e condições |
+| --- | --- |
+| Média por hora no diário | Conclusões do dia divididas por `workday_hours`; calculada apenas em dia de funcionamento e com pelo menos cinco conclusões. |
+| Média por dia trabalhado | Conclusões divididas pelos dias de funcionamento do período já iniciados até hoje; fica `null` sem conclusões ou dias trabalhados. |
+| No prazo e atrasados | Comparam `completed_at` e `predicted_delivery_at`; conclusão igual ou anterior à previsão conta no prazo. Ficam `null` se nenhum concluído tiver previsão. |
+| Pontualidade | `no prazo ÷ (no prazo + atrasados) × 100`; fica `null` sem conclusões com previsão. |
+| Tempo médio de lavagem | Média de `completed_at − washing_started_at`, em minutos, apenas para conclusões com os dois horários. Fica `null` sem amostra. |
+| Evolução | `(conclusões atuais − conclusões anteriores) ÷ conclusões anteriores × 100`; fica `null` se o período anterior tiver zero conclusões. |
+| Distribuição de atrasos | Adiantado, exatamente no prazo, até 30 minutos, até 60 minutos ou acima de 60 minutos; considera somente conclusões com previsão. |
+
+Médias e percentuais são arredondados a uma casa decimal. No relatório semestral também são
+calculados a pontualidade por mês e os dois meses com mais conclusões.
 
 ## Amostra insuficiente
 
-Indicadores que dependem de média/pontualidade só aparecem com **amostra mínima de 5** conclusões
-relevantes (`MIN_SAMPLE`); caso contrário o relatório exibe aviso `sampleWarnings` e os campos
-ficam `null` — **nada é estimado ou inventado**.
-
-## Regras de negócio aplicadas
-
-- Somente veículos registrados como prontos contam como concluídos.
-- Tempo de lavagem **não** é calculado sem horário de início e conclusão.
-- Períodos futuros aparecem com zeros na série; não são fabricados.
+Com menos de cinco conclusões, o relatório adiciona um aviso em `sampleWarnings`. Esse limite impede
+**apenas a média por hora do diário**: as contagens de pontualidade, a taxa, a média de lavagem e a
+média por dia trabalhado continuam sendo calculadas quando há dados suficientes para suas fórmulas.
 
 ## Exportações
 
-- **CSV** (`/api/export/csv`): indicadores + série diária, gerado por `reportToCsv`.
-- **PDF** (`/api/export/pdf`): nome da lavação, período, resumo executivo derivado dos
-  indicadores reais, KPIs, tabelas, barras vetoriais, comparações com o período anterior e data
-  de geração (`@react-pdf/renderer`).
+- **CSV** (`/api/export/csv`): indicadores e, nos relatórios periódicos, série diária; usa
+  `reportToCsv`.
+- **PDF** (`/api/export/pdf`): nome da lavação, período, resumo derivado dos indicadores, KPIs,
+  avisos e, nos relatórios periódicos, série e comparação com o período anterior.
 
-Ambas exigem sessão autenticada e reproduzem exatamente os números da tela.
+Ambas as rotas exigem sessão autenticada, aceitam `period` e `anchor` validados e usam o mesmo
+carregamento e as mesmas fórmulas da tela. Os formatos não incluem necessariamente os mesmos campos.

@@ -2,65 +2,70 @@
 
 ## Módulos
 
-1. **Aplicação web** (`apps/web`) — Next.js 16 App Router, TypeScript estrito, Tailwind 4.
-   Autentica com Supabase Auth (cookies via `@supabase/ssr`), consulta dados com a sessão do
-   usuário (RLS) e chama RPCs para operações críticas. Exportações CSV/PDF são geradas no servidor
-   com os mesmos cálculos da tela.
+1. **Aplicação web** (`apps/web`) — Next.js 16 App Router, TypeScript e Tailwind 4.
+   Usa Supabase Auth com cookies via `@supabase/ssr`, consulta dados sob RLS e chama RPCs para
+   operações controladas. `proxy.ts` e `lib/access.ts` participam do controle de acesso.
+   Inclui fila, cadastro manual por identificação ou foto, revisão, relatórios, configurações
+   e visualização pública de veículos.
+2. **Domínio compartilhado** (`packages/shared`) — funções de placa, chassi, associação,
+   datas e relatórios; também contém o motor de OCR. `.` é a entrada segura para browser;
+   `./node` inclui módulos Node/nativos e `./ocr` expõe o motor. A web não deve importar os
+   dois últimos. O `dist/` é consumido diretamente e deve ser compilado antes dos demais pacotes.
+3. **Banco** (`supabase/migrations`) — Postgres com RLS, índices e RPCs. Transições e operações
+   controladas são implementadas em funções `SECURITY DEFINER`; alterações de status, eventos e
+   outbox são atômicos. Fotos ficam em Supabase Storage; o banco guarda referências aos objetos.
+4. **Worker** (`apps/whatsapp-worker`) — processo Node persistente para ingestão, outbox,
+   processamento de OCR e interpretação de mensagens. Baileys é carregado dinamicamente em modo
+   real; o simulador usa a mesma ingestão. Não é uma função serverless.
+5. **Serviço OCR** (`apps/ocr-service`) — alternativa HTTP ao motor interno, com contrato
+   `POST /ocr/plate`. O worker também expõe `GET /health` independente do simulador.
+6. **Relatórios** — funções puras em `packages/shared/src/reports.ts` usadas pela web e pelas
+   exportações CSV/PDF.
 
-2. **Backend/regras de negócio** — dividido em duas camadas:
-   - **Postgres (RPCs `SECURITY DEFINER`)**: transições e escritas controladas (`mark_vehicle_ready`,
-     `transition_vehicle`, `update_vehicle_plate`, `update_vehicle_details`, `retry_outbox`, `delete_vehicle`)
-     são atômicas e idempotentes no banco. A conclusão grava estado + enfileira o aviso em uma
-     única transação.
-   - **`packages/shared`**: domínio puro testável (placas, extração de horários, associação de
-     mensagens, relatórios, datas) usado por web, worker e OCR.
+## Ingestão e interpretação
 
-3. **Banco de dados** (`supabase/migrations`) — Postgres com RLS, índices e constraints. Fotos
-   ficam em Supabase Storage (buckets privados), nunca em colunas.
+A mensagem é registrada em `whatsapp_messages` com chave idempotente. O processamento seguinte
+varia com `MESSAGE_INTERPRETATION_ENABLED`:
 
-4. **Worker de mensagens** (`apps/whatsapp-worker`) — processo persistente (não serverless):
-   - Loops de **outbox** (envio do `Pronto`) e **jobs** (`claim_next_job` RPC).
-   - **Ingestão** única para simulador e WhatsApp real (`ingest.ts`).
-   - **OCR** de imagens.
-   - Modo simulação por padrão; Baileys carregado dinamicamente apenas no modo real.
+- **Interpretação desligada:** `ingest.ts` usa as regras de `associateMessages` e pode agendar
+  OCR. A associação considera citação, identidade e janela de tempo conforme os dados disponíveis.
+- **Interpretação ligada:** a inserção de mensagem de texto ou imagem elegível enfileira uma tarefa
+  em `message_interpretation_jobs`. O worker interpreta primeiro o texto e o contexto do grupo;
+  só envia a foto ao modelo quando a identificação retornada do texto não é suficiente. A análise
+  da foto é feita sem o texto e o histórico; as propostas são combinadas antes da validação.
+  Horários e observações vêm da interpretação textual. O resultado é validado e finalizado pela
+  RPC `finish_message_interpretation_job`, na mesma transação que as alterações operacionais.
 
-5. **Processamento de imagens/OCR** — motor em `packages/shared/src/ocr` (sharp + tesseract.js),
-   exposto opcionalmente como HTTP em `apps/ocr-service` (contrato `POST /ocr/plate`). O contrato é
-   estável: o motor pode ser substituído sem tocar no restante. O worker oferece `GET /health`
-   independente do simulador.
+Cada nova proposta de entrada válida cria um atendimento, inclusive se já existir outro com a mesma
+identificação. Sem identificação ou apenas com final de chassi parcial de quatro a sete caracteres,
+a entrada recebe `needs_review`; horário ausente ou interpretação incerta também marcam revisão.
+Uma identificação inválida gera uma revisão de mensagem. Essa flag no veículo e as propostas
+pendentes em `message_interpretation_reviews` são mecanismos distintos.
 
-6. **Relatórios** — funções puras em `packages/shared/src/reports.ts`; a web materializa com dados
-   reais do banco e exporta.
+Para uma mensagem de conclusão, a RPC dá prioridade à mensagem citada. Sem correspondência pela
+citação, procura atendimentos ainda ativos pela identificação; múltiplos candidatos ou dados
+conflitantes vão para revisão. Uma conclusão vinda do WhatsApp cancela envios pendentes e não
+cria outro aviso de pronto. Resultados e decisões geram eventos; falhas de interpretação têm
+retentativas e podem aparecer para nova tentativa na interface.
 
-## Fluxo: marcar como pronto
+## Fluxo: marcar como pronto na aplicação
 
-1. Usuário clica em "Marcar como pronto" → RPC `mark_vehicle_ready`.
-2. A RPC valida o estado, grava `ready` + `completed_at`, cria o evento e insere o registro em
-   `whatsapp_outbox` com `idempotency_key = ready_reply:<vehicle_id>` (cliques repetidos não
-   duplicam envio).
-3. O worker envia `Pronto` citando a mensagem original (quando há `message_id`); registra o
-   resultado real em `vehicle_events` e `whatsapp_outbox`.
-4. Falha do WhatsApp nunca desfaz a conclusão; o usuário pode pedir nova tentativa (`retry_outbox`).
-
-## Fluxo: ingestão de mensagens
-
-`IncomingMessage` (simulador ou Baileys) → `whatsapp_messages` (chave única, idempotente) →
-`associateMessages` (citação > mesma mensagem > janela temporal do remetente > placa) →
-`vehicles` + `vehicle_messages` + `vehicle_events` → jobs de OCR para fotos sem placa.
-
-Ambiguidade ou ausência de horário ⇒ `needs_review = true` (fila de revisão na web).
+1. O operador solicita a conclusão; `mark_vehicle_ready` grava estado, data de conclusão e evento
+   e enfileira o aviso na mesma transação. O outbox usa `ready_reply:<vehicle_id>` como chave
+   idempotente.
+2. Se houver uma foto vinculada a uma mensagem citável, a resposta é `Pronto` com citação. Caso
+   contrário, o aviso usa `Pronto: <identificação>`; sem foto citável nem identificação, a RPC
+   recusa a conclusão.
+3. O worker registra as tentativas e os resultados no outbox e em `vehicle_events`. A falha de
+   envio não desfaz o estado; uma falha pode ser reenfileirada pela aplicação.
 
 ## Decisões técnicas
 
-- **Monorepo npm workspaces** — um lockfile, builds independentes, sem ferramenta extra.
-- **`@quality10/shared` com entrypoints separados**: `.` é seguro para o navegador (puro);
-  `./node` traz OCR (sharp/tesseract.js) e hashing de chaves (node:crypto). Evita que o bundle
-  web tente empacotar módulos nativos.
-- **RPCs em Postgres para transições críticas** — atomicidade real entre estado do veículo e fila
-  de saída; RLS protege o restante.
-- **Outbox com `idempotency_key` única** — proteção contra cliques duplicados, reenvios e
-  reprocessamentos.
-- **Simulador HTTP no worker** — caminho real de ingestão para testes/demonstração sem WhatsApp
-  (não é dado fictício: passa pelo mesmo pipeline).
-- **Baileys 6.x estável** (não o RC 7) carregado por import dinâmico — testes nunca tocam rede.
-- **`America/Sao_Paulo`** aplicado via `date-fns-tz` em todo cálculo de período.
+- **npm workspaces:** um lockfile, builds por workspace e `npm run build:shared` antes dos demais.
+- **RPCs e RLS:** controle de escrita e atomicidade em operações críticas; a chave secreta do
+  Supabase pertence somente ao worker.
+- **Outbox idempotente:** protege contra novos registros da mesma operação de conclusão.
+- **Baileys:** o manifesto declara `@whiskeysockets/baileys ^7.0.0-rc14`; é uma integração não oficial.
+- **Datas:** os cálculos de período e a interpretação dos horários usam o fuso de negócio, com
+  padrão `America/Sao_Paulo`.
+- **Testes:** Vitest por workspace sem rede externa (alguns testes usam loopback); pgTAP em `supabase/tests` usa Supabase local com Docker.

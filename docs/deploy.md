@@ -5,9 +5,9 @@
 - **Web:** Vercel, projeto `quality10`, root directory `apps/web`.
 - **Banco/Auth/Storage:** projeto Supabase Free na região `us-east-1`; migrations versionadas em
   `supabase/migrations`.
-- **Worker:** VM OCI Always Free `VM.Standard.E2.1.Micro` em `sa-saopaulo-1`; Node.js e OCR interno.
-  O serviço systemd inicia o worker às 07:00 e o encerra às 19:00, de segunda a sexta, no fuso
-  `America/Sao_Paulo`.
+- **Worker ativo:** processo Node.js no PC, gerenciado pelo serviço de usuário systemd
+  `quality10-worker-local.service`. Ele permanece ativo enquanto o computador está ligado; não há
+  janela de 07:00–19:00 na configuração local atual.
 
 ## Web — Vercel
 
@@ -24,12 +24,14 @@ pelos termos da Vercel a uso pessoal/não comercial.
 
 ## Supabase
 
-No projeto novo, as sete migrations foram aplicadas. Para consultar o estado ou aplicar migrations
-futuras:
+As migrations versionadas em `supabase/migrations` são a fonte do schema. Confira o projeto
+vinculado e revise a lista antes de aplicar alterações ao banco de produção:
 
 ```bash
-npx supabase migration list --project-ref <project-ref>
-npx supabase db push --project-ref <project-ref>
+npx supabase migration list --linked
+npx supabase db push --linked --dry-run
+# Após conferir o destino e as migrations pendentes:
+npx supabase db push --linked
 ```
 
 Os testes pgTAP de segurança estão em `supabase/tests/security.test.sql` e cobrem as permissões de
@@ -45,56 +47,49 @@ Antes do primeiro acesso:
 4. Crie todos os usuários adicionais pelo Dashboard; não habilite signup público para a operação.
 
 O `supabase/config.toml` mantém valores locais de desenvolvimento (localhost e cadastro desabilitado).
-Não rode `supabase config push` para produção sem revisar o diff; isso pode substituir as configurações
-de Auth do domínio de produção.
+Não rode `supabase config push`: ele pode substituir as configurações de Auth do domínio de produção.
 
 O plano Free pode pausar projetos com pouca atividade e não inclui backups automáticos. Exporte o
 banco e as fotos do Storage para um local independente e teste a restauração.
 
-## Worker — OCI Always Free
+## Worker local — systemd de usuário
 
-VM criada: `VM.Standard.E2.1.Micro`, Oracle Linux 9, com volume de boot de 50 GB e swap local. A VM está na rede
-privada `10.10.0.0/16`, com saída para a internet; a única entrada liberada é SSH a partir do IP de
-administração. O healthcheck fica em `127.0.0.1:8789`, e o simulador está desativado.
+Nesta máquina, `quality10-worker-local.service` usa o checkout em
+`/home/ryans/Projects/quality10`, carrega as variáveis de
+`~/.config/quality10/worker.env` e inicia `apps/whatsapp-worker/dist/index.js` por meio de
+`~/.local/share/quality10/worker-schedule.sh`. O script usa `systemd-inhibit` para impedir a
+suspensão enquanto o processo está ativo e reinicia o processo em caso de saída. Esses arquivos
+locais não são os arquivos de implantação versionados no repositório.
 
-O ambiente fica em `/etc/quality10/worker.env`, com permissão restrita, e a sessão WhatsApp persistente
-fica em `/var/lib/quality10/wa-auth`. Não copie `.env`, `.wa-auth` ou credenciais para o repositório.
+A configuração observada usa WhatsApp real, envio real habilitado, simulador desativado,
+`OCR_MODE=gemini` e interpretação de mensagens habilitada. A sessão persistente fica no caminho
+configurado por `WHATSAPP_AUTH_DIR`; a porta de saúde está em `127.0.0.1:8789`. Não publique o
+arquivo de ambiente, credenciais ou estado da sessão. Consulte os arquivos `*.env.example` para
+nomes de variáveis e `docs/whatsapp.md` para as travas de envio.
 
-Valores iniciais do worker:
-
-- `SUPABASE_URL`
-- `SUPABASE_SECRET_KEY` — chave de servidor Supabase `sb_secret_...`.
-- `WHATSAPP_MODE=real`
-- `WHATSAPP_ALLOW_REAL_SEND=true`
-- `SIMULATOR_ENABLED=false`
-- `OCR_MODE=gemini`
-- `GEMINI_API_KEY` — chave da API Gemini (secreta, mesmo cuidado do `SUPABASE_SECRET_KEY`)
-- `WHATSAPP_GROUP_NAME=OMODA LAVACAO` — o worker localiza o JID do grupo sozinho ao conectar
-- `WHATSAPP_AUTH_DIR=/var/lib/quality10/wa-auth`
-- `POLL_INTERVAL_MS=5000`
-
-Unidades systemd e janela de operação versionadas em `apps/whatsapp-worker/deploy/`. O worker aguarda
-o horário de abertura no fuso `America/Sao_Paulo`; um timer inicia o serviço às 07:00 e outro o encerra
-às 19:00, de segunda a sexta. Para inspecionar durante o expediente:
+Para inspecionar e atualizar o processo local:
 
 ```bash
-sudo systemctl status quality10-worker
-sudo journalctl -u quality10-worker -f
+systemctl --user status quality10-worker-local.service
+journalctl --user -u quality10-worker-local.service -f
 curl http://127.0.0.1:8789/health
+npm run build:shared
+npm run build --workspace=apps/whatsapp-worker
+systemctl --user restart quality10-worker-local.service
 ```
 
-**Limites:** a VM E2 Micro tem 1 GB de RAM e CPU compartilhada; OCR pode ser lento e precisa ser
-monitorado com fotos reais. A cota OCI é Always Free, mas a Oracle pode recolher instâncias com CPU
-e rede muito baixas por sete dias. Se isso acontecer ou o limite de recursos for insuficiente, o
-worker ficará indisponível.
+Reiniciar causa uma breve desconexão e reconexão do WhatsApp. Como o serviço executa a saída
+compilada do checkout e usa o banco configurado em seu ambiente, alterações nessa cópia e
+migrations no projeto vinculado podem afetar a operação real. Verifique a branch, o destino do
+banco e a compatibilidade antes de aplicar; confirme a reconexão e os logs após reiniciar.
 
-O worker está inicialmente em simulação. Para receber mensagens reais, será necessário habilitar o
-modo real, manter o volume de autenticação e parear o número pelo WhatsApp. Mensagens enviadas fora
-do horário não são processadas enquanto o worker está parado.
+Os arquivos em `apps/whatsapp-worker/deploy/` descrevem uma configuração antiga para uma VM OCI
+com serviço de sistema e horários comerciais; não representam o serviço local ativo.
 
 ## Validação
 
 ```bash
+npm run build:shared
 npm run lint
 npm run typecheck
 npm test
