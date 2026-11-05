@@ -7,8 +7,9 @@ primeiro o texto e, quando necessário, a foto. Esse fluxo não enfileira o OCR 
 para a mesma mensagem. Para regras de prioridade, final parcial e conclusão, veja
 [Interpretação de mensagens com IA](whatsapp.md#interpretação-de-mensagens-com-ia).
 
-O pipeline abaixo descreve os jobs de OCR usados pelo fluxo sem interpretação de mensagens e pelo
-cadastro manual por foto. Ele é independente de `GEMINI_INTERPRETATION_MODEL`.
+O pipeline abaixo descreve os jobs de OCR usados pelo fluxo sem interpretação de mensagens e por
+jobs manuais existentes. O cadastro manual pelo painel foi desativado. O pipeline é independente de
+`GEMINI_INTERPRETATION_MODEL`.
 
 ## Pipeline de OCR
 

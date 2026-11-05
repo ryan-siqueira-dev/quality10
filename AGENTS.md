@@ -64,8 +64,8 @@ npm-workspaces monorepo (pt-BR domain: car wash management). `README.md` covers 
   only a partial suffix (`needs_review`); `ready` targets existing entries and ambiguous matches require review. See
   `docs/whatsapp.md` and `supabase/migrations/20261105210854_text_first_interpretation.sql`.
 - `vehicles.vin_suffix` permits 4–8 characters; repeated full VINs may belong to separate wash
-  entries. Do not assume VIN or suffix uniquely identifies an entry. The manual create and VIN
-  correction RPCs have their own duplicate checks.
+  entries. Do not assume VIN or suffix uniquely identifies an entry. The VIN correction RPC has its
+  own duplicate check; manual creation from the panel is disabled.
 - Deploys: web on Vercel (root `apps/web`, builds `packages/shared` first), DB on Supabase, and
   the active worker on this PC as systemd user service `quality10-worker-local.service`, running
   continuously while the PC is on. It uses this checkout and built `apps/whatsapp-worker/dist`;

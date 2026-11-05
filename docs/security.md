@@ -54,8 +54,7 @@ demais usuários pelo Dashboard e atribua papéis adequados.
 - Zod valida entradas em vários fluxos da web, do simulador e do serviço OCR; as RPCs também
   aplicam suas próprias validações.
 - Limites independentes: o serviço OCR usa 10 MiB por padrão (configurável até 30 MiB); o simulador
-  aceita imagens de até 10 MiB e o formulário de foto manual até 15 MiB. O bucket está configurado
-  para 15 MiB e MIME JPEG, PNG ou WebP.
+  aceita imagens de até 10 MiB. O bucket está configurado para 15 MiB e MIME JPEG, PNG ou WebP.
 
 ## Endurecimento já aplicado no código
 
@@ -71,8 +70,8 @@ demais usuários pelo Dashboard e atribua papéis adequados.
   RPC de edição limitada dos detalhes do veículo.
 - Bucket de Storage privado: leitura autenticada e, para a visualização pública, leitura anônima
   restrita por RLS (`is_public_vehicle_photo`) às fotos dos veículos recebidos no dia atual. O
-  worker grava fotos como `service_role`; usuários autenticados também podem enviar fotos manuais
-  à própria pasta temporária `manual/<auth.uid()>/` e apagar arquivos dessa pasta ainda não usados.
+  worker grava fotos como `service_role`. A criação manual de veículos e o envio manual de fotos
+  pelo painel foram desativados; registros existentes continuam preservados.
 - A configuração da web adiciona headers como `X-Frame-Options`, `nosniff`, `Referrer-Policy` e
   diretivas CSP de enquadramento, base e formulário. Existe um helper `isSameOrigin`, mas o código
   atual não o invoca nas rotas; não se deve presumir validação global de `Origin`/`Sec-Fetch-Site`.

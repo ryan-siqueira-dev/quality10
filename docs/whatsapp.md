@@ -47,7 +47,7 @@ Para receber também um grupo de teste, configure `WHATSAPP_TEST_GROUP_NAME` ou
 `WHATSAPP_TEST_GROUP_JID` no ambiente do worker. Quando ambos são definidos, o nome tem precedência
 e precisa ter uma única correspondência; uma falha gera `wa_test_group_unresolved`. Os dois grupos
 usam o mesmo Supabase configurado em `SUPABASE_URL`. A fila de interpretação consulta os dois
-separadamente e a resposta de conclusão é enviada ao grupo de origem do veículo. Veículos criados
+separadamente e a resposta de conclusão é enviada ao grupo de origem do veículo. Veículos antigos criados
 manualmente sem mensagens vinculadas usam o grupo principal; vínculos contraditórios geram falha
 em vez de enviar ao grupo errado. Enquanto um grupo configurado por nome não estiver resolvido, o
 outbox fica suspenso para evitar consumir envios destinados a um grupo indisponível. O recebimento
