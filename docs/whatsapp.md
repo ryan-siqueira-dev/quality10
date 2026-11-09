@@ -35,8 +35,8 @@ A trava é dupla: envio real só ocorre com **as duas** variáveis ativas.
    envio com um veículo de teste. O simulador valida o fluxo sem envio real; a entrega real exige
    uma verificação controlada no grupo correto.
 
-Para descobrir o JID do grupo: ao conectar, o worker registra a lista de grupos da conta
-(JID + nome) e a salva em `groups.json` dentro de `WHATSAPP_AUTH_DIR`. Esses registros podem
+Para descobrir o JID do grupo: ao conectar, o worker registra a quantidade de grupos e salva a lista da conta
+(JID + nome) em `groups.json` dentro de `WHATSAPP_AUTH_DIR`. Esses registros podem
 conter dados privados. Com `WHATSAPP_GROUP_NAME`, o próprio
 worker localiza o grupo nessa lista a cada conexão e grava o JID em
 `business_settings.whatsapp_group_jid`. A busca ignora acentos, pontuação e caixa, e só aceita uma
@@ -123,6 +123,16 @@ prioridade para localizar o atendimento correspondente; sem citação aplicável
 atendimentos ainda não concluídos. Uma conclusão recebida não enfileira outro aviso e cancela envios
 pendentes ou falhos; pedidos já em envio podem não ser canceláveis.
 
+Confirmações curtas como `Pronto`, quando citam uma mensagem, usam esse vínculo diretamente.
+Pedidos como `0789 finalizar para entrega` criam um atendimento com revisão da identificação parcial.
+Legendas `Teste drive feito`, `Teste drive pronto` e `Pronto` em fotos registram serviços
+concluídos no horário da mensagem. Quando não existe pedido anterior, a foto origina um
+atendimento já concluído. Identificações válidas dispensam revisão por ausência desse pedido. Horários isolados em legendas de fotos, como
+`10:30`, preservam os minutos informados. Identificações sugeridas pela IA devem estar presentes
+no texto atual ou, para conclusões, na mensagem citada. Horários e datas não servem como chassi.
+Os avisos enviados pelo próprio worker ficam fora da ingestão local. A revisão manual limita
+as opções ao grupo de origem, e avisos cancelados por confirmação recebida ficam sem reenvio.
+
 As tarefas usam até cinco tentativas; falhas definitivas podem ser reenfileiradas na tela. Áudios e
 outros tipos não são interpretados. No simulador, a resposta HTTP confirma o registro da mensagem,
 não o resultado da IA. Quando a interpretação está ativa, o OCR antigo não roda em paralelo para
@@ -145,6 +155,11 @@ Com a interpretação por IA desligada, aplicam-se as regras abaixo.
   pela placa.
 
 ## Envio do `Pronto`
+
+O botão **Pronto sem avisar**, disponível na fila e nos detalhes do veículo, registra a conclusão
+e seu horário com o status **Envio não necessário**. A operação funciona também para carros
+sem foto ou identificação e registra a escolha no histórico do atendimento.
+
 
 - Ao marcar um veículo como pronto pela aplicação, a transição e a criação do item no outbox são
   atômicas, com chave de idempotência por veículo.

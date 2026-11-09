@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { createClient } from '@/lib/supabase/client';
 
 export interface InterpretationReview {
+  group: string;
   id: string;
   reason: string;
   proposal: Record<string, unknown>;
@@ -22,7 +23,7 @@ const fields: Array<[string, string]> = [
   ['model', 'Modelo'], ['color', 'Cor'], ['predictedDeliveryAt', 'Previsão'], ['notes', 'Observações'],
 ];
 
-export function InterpretationReviews({ reviews, vehicles, failures, timezone }: { reviews: InterpretationReview[]; vehicles: ReviewVehicle[]; failures: FailedInterpretation[]; timezone: string }) {
+export function InterpretationReviews({ reviews, vehiclesByGroup, failures, timezone }: { reviews: InterpretationReview[]; vehiclesByGroup: Record<string, ReviewVehicle[]>; failures: FailedInterpretation[]; timezone: string }) {
   const router = useRouter();
   const [selection, setSelection] = useState<Record<string, string>>({});
   const [suffixes, setSuffixes] = useState<Record<string, string>>({});
@@ -41,6 +42,7 @@ export function InterpretationReviews({ reviews, vehicles, failures, timezone }:
       if (error) {
         const description = error.message.includes('identifier_already_registered') ? 'Já existe veículo com essa identificação. Selecione-o na lista.'
           : error.message.includes('partial_vin_not_verified') ? 'Para cadastrar um veículo, informe os últimos 8 caracteres do chassi; ou selecione um veículo correspondente.'
+          : error.message.includes('vehicle_group_mismatch') ? 'Escolha um veículo do mesmo grupo da mensagem.'
           : error.message.includes('identifier_required') ? 'A sugestão não contém placa ou chassi suficientes para criar um veículo.'
           : error.message.includes('invalid_') ? 'A identificação sugerida é inválida. Confira a mensagem original.'
           : 'Confira os dados e tente novamente.';
@@ -74,6 +76,7 @@ export function InterpretationReviews({ reviews, vehicles, failures, timezone }:
       </div>)}
       <ul className="mt-3 space-y-4">
         {reviews.map((review) => {
+          const vehicles = vehiclesByGroup[review.group] ?? [];
           const action = review.proposal.action;
           const actionable = action === 'upsert' || action === 'ready';
           return <li key={review.id} className="space-y-2 border-t border-border pt-3 text-sm">

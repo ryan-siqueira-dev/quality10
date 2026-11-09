@@ -39,3 +39,64 @@ it('tenta o segundo grupo mesmo quando a consulta do primeiro falha', async () =
   await expect(processInterpretationGroups(repo, ['main@g.us', 'test@g.us'], async () => result)).rejects.toThrow('claim_failed');
   expect(repo.complete).toHaveBeenCalledWith('test@g.us', 1, result);
 });
+
+const operation = (action: 'upsert' | 'ready', changes = {}) => ({
+  action, plate: null, vin: null, vinSuffix: null, model: null, color: null,
+  predictedDeliveryAt: null, notes: null, sourceMessageKeys: ['m1'], uncertain: false, ...changes,
+});
+
+async function runGroupMessage(message: InterpretationInput, vehicles: MessageInterpretation['vehicles']) {
+  const interpret = vi.fn(async () => ({ vehicles, uncertain: false }));
+  const repo = { load: vi.fn().mockResolvedValue(message), complete: vi.fn(), retry: vi.fn() };
+  await processInterpretationJob(repo, { id: 'j1', messageId: 'm1', attempts: 1 }, interpret);
+  expect(repo.retry).not.toHaveBeenCalled();
+  return { result: repo.complete.mock.calls[0]?.[2] as MessageInterpretation, interpret };
+}
+
+describe('mensagens operacionais do grupo', () => {
+  const photo = { mimeType: 'image/jpeg', data: 'Zm90bw==' };
+
+  it('usa a foto citada pelo Pronto sem copiar chassi ou horário do histórico', async () => {
+    const message = { ...input.message, body: 'PRONTO ✅', quotedKey: 'foto' };
+    const { result, interpret } = await runGroupMessage({ ...input, message, context: [{ ...message, key: 'foto' }] }, []);
+    expect(result).toEqual({ uncertain: false, vehicles: [operation('ready', { sourceMessageKeys: ['m1', 'foto'] })] });
+    expect(interpret).not.toHaveBeenCalled();
+  });
+
+  it('encaminha o Pronto isolado para identificação sem escolher o último carro', async () => {
+    const { result } = await runGroupMessage({ ...input, message: { ...input.message, body: 'Pronto' } }, [operation('ready', { plate: 'ABC1234' })]);
+    expect(result.vehicles).toEqual([operation('ready')]);
+  });
+
+  it('cadastra o pedido “finalizar para entrega” com o sufixo informado', async () => {
+    const message = { ...input.message, body: '0789 finalizar para entrega' };
+    const { result, interpret } = await runGroupMessage({ ...input, message, image: photo }, [operation('ready')]);
+    expect(result.vehicles).toEqual([operation('upsert', { vinSuffix: '0789', notes: 'finalizar para entrega' })]);
+    expect(interpret).not.toHaveBeenCalled();
+  });
+
+  it.each(['Teste drive feito', 'Teste drive pronto'])('trata a legenda “%s” como conclusão do veículo da foto', async (body) => {
+    const message = { ...input.message, body };
+    const { result } = await runGroupMessage({ ...input, message, image: photo }, [operation('upsert', { plate: 'ABC1234' })]);
+    expect(result.vehicles).toEqual([operation('ready', { plate: 'ABC1234' })]);
+  });
+
+  it('mantém uma conclusão ambígua para revisão quando a foto mostra dois carros', async () => {
+    const message = { ...input.message, body: 'Pronto' };
+    const { result } = await runGroupMessage({ ...input, message, image: photo }, [operation('upsert', { plate: 'ABC1234' }), operation('upsert', { plate: 'DEF1234' })]);
+    expect(result).toEqual({ uncertain: true, vehicles: [operation('ready', { uncertain: true })] });
+  });
+
+  it('preserva os minutos quando a legenda da foto contém somente a hora da entrega', async () => {
+    const message = { ...input.message, body: '10:30' };
+    const { result } = await runGroupMessage({ ...input, message, image: photo }, [operation('upsert', { predictedDeliveryAt: '2026-11-04T10:00:00-03:00' })]);
+    expect(result.vehicles[0]?.predictedDeliveryAt).toBe('2026-11-04T13:30:00.000Z');
+  });
+
+  it('deixa perguntas de andamento para a interpretação contextual', async () => {
+    const message = { ...input.message, body: 'Teste drive pronto?' };
+    const { result, interpret } = await runGroupMessage({ ...input, message }, []);
+    expect(interpret).toHaveBeenCalledOnce();
+    expect(result.vehicles).toHaveLength(0);
+  });
+});

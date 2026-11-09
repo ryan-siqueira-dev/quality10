@@ -22,10 +22,10 @@ select is(
 );
 
 select throws_ok(
-  $$insert into public.vehicles (received_at, vin) values (now(), 'LVUGTBHD6VD03017')$$,
+  $$insert into public.vehicles (received_at, vin) values (now(), 'LVUGTBHD6VD0301711')$$,
   '23514',
   null,
-  'a chassis number must have exactly 17 characters'
+  'a reported chassis cannot exceed 17 characters'
 );
 
 select lives_ok(

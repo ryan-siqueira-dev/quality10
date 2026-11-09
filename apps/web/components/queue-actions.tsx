@@ -16,18 +16,18 @@ interface QueueActionsProps {
 
 export function QueueActions({ vehicleId, status }: QueueActionsProps) {
   const router = useRouter();
-  const [busy, setBusy] = useState<'ready' | null>(null);
+  const [busy, setBusy] = useState<'ready' | 'silent' | null>(null);
 
-  async function markReady() {
-    setBusy('ready');
+  async function markReady(notify = true) {
+    setBusy(notify ? 'ready' : 'silent');
     try {
       const supabase = createClient();
-      const { error } = await supabase.rpc('mark_vehicle_ready', { p_vehicle_id: vehicleId });
+      const { error } = await supabase.rpc(notify ? 'mark_vehicle_ready' : 'mark_vehicle_ready_without_notification', { p_vehicle_id: vehicleId });
       if (error) {
         toast.error(`Não foi possível marcar como pronto: ${error.message}`);
         return;
       }
-      toast.success('Veículo marcado como pronto.');
+      toast.success(notify ? 'Veículo marcado como pronto.' : 'Veículo pronto. Envio não necessário.');
       router.refresh();
     } catch {
       toast.error('Não foi possível marcar como pronto.');
@@ -47,9 +47,12 @@ export function QueueActions({ vehicleId, status }: QueueActionsProps) {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button size="sm" onClick={markReady} disabled={busy !== null} aria-label="Marcar como pronto">
+      <Button size="sm" onClick={() => void markReady()} disabled={busy !== null} aria-label="Marcar como pronto">
         <CheckCircle2Icon />
         {busy === 'ready' ? 'Marcando…' : 'Marcar como pronto'}
+      </Button>
+      <Button size="sm" variant="outline" onClick={() => void markReady(false)} disabled={busy !== null}>
+        {busy === 'silent' ? 'Marcando…' : 'Pronto sem avisar'}
       </Button>
     </div>
   );

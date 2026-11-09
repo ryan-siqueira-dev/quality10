@@ -16,7 +16,7 @@ interface StatusActionsProps {
 
 export function StatusActions({ vehicleId, status }: StatusActionsProps) {
   const router = useRouter();
-  const [busy, setBusy] = useState<VehicleStatus | 'ready' | null>(null);
+  const [busy, setBusy] = useState<VehicleStatus | 'silent' | null>(null);
   const transitions = availableTransitions(status);
 
   async function changeStatus(target: VehicleStatus) {
@@ -43,19 +43,19 @@ export function StatusActions({ vehicleId, status }: StatusActionsProps) {
     }
   }
 
-  async function markReady() {
-    if (!window.confirm('Marcar o veículo como pronto? Uma mensagem de WhatsApp será enfileirada.')) {
+  async function markReady(notify = true) {
+    if (notify && !window.confirm('Marcar o veículo como pronto? Uma mensagem de WhatsApp será enfileirada.')) {
       return;
     }
-    setBusy('ready');
+    setBusy(notify ? 'ready' : 'silent');
     try {
       const supabase = createClient();
-      const { error } = await supabase.rpc('mark_vehicle_ready', { p_vehicle_id: vehicleId });
+      const { error } = await supabase.rpc(notify ? 'mark_vehicle_ready' : 'mark_vehicle_ready_without_notification', { p_vehicle_id: vehicleId });
       if (error) {
         toast.error(`Não foi possível marcar como pronto: ${error.message}`);
         return;
       }
-      toast.success('Veículo marcado como pronto.');
+      toast.success(notify ? 'Veículo marcado como pronto.' : 'Veículo pronto. Envio não necessário.');
       router.refresh();
     } catch {
       toast.error('Não foi possível marcar como pronto.');
@@ -71,8 +71,13 @@ export function StatusActions({ vehicleId, status }: StatusActionsProps) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       {transitions.includes('ready') && status !== 'ready' ? (
-        <Button type="button" size="sm" onClick={markReady} disabled={busy !== null}>
+        <Button type="button" size="sm" onClick={() => void markReady()} disabled={busy !== null}>
           {busy === 'ready' ? 'Marcando…' : 'Marcar como pronto'}
+        </Button>
+      ) : null}
+      {transitions.includes('ready') && status !== 'ready' ? (
+        <Button type="button" size="sm" variant="outline" onClick={() => void markReady(false)} disabled={busy !== null}>
+          {busy === 'silent' ? 'Marcando…' : 'Pronto sem avisar'}
         </Button>
       ) : null}
       {transitions

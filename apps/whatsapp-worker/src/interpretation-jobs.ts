@@ -1,3 +1,4 @@
+import { interpretOperationalMessage } from './operational-message.js';
 import { parseInterpretation, validateProposalSources, type InterpretationInput, type MessageInterpretation } from './message-interpretation.js';
 
 export interface InterpretationJob { id: string; messageId: string; attempts: number }
@@ -14,7 +15,7 @@ export async function processInterpretationJob(
 ): Promise<void> {
   try {
     const input = await repository.load(job.messageId);
-    const result = parseInterpretation(await interpret(input));
+    const result = parseInterpretation(await interpretOperationalMessage(input, interpret));
     const allowed = [input.message.key, ...input.context.map((item) => item.key)];
     if (result.vehicles.some((proposal) => !validateProposalSources(proposal.sourceMessageKeys, input.message.key, allowed))) {
       throw new Error('invalid_message_sources');

@@ -27,6 +27,12 @@ export function normalizeVin(input: string): string {
   return input.toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
+/** Preserve an explicitly supplied chassis code; only 17 characters form a full VIN. */
+export function parseReportedChassis(input: string): string | null {
+  const value = normalizeVin(input);
+  return value.length >= 9 && value.length <= VIN_LENGTH && VIN_CHARS.test(value) ? value : null;
+}
+
 /** Dígito verificador (posição 9) conforme ISO 3779. */
 export function vinCheckDigitValid(vin: string): boolean {
   if (vin.length !== VIN_LENGTH) return false;

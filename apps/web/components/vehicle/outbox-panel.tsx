@@ -89,7 +89,7 @@ export function OutboxPanel({ items, timezone }: OutboxPanelProps) {
               </code>
             </div>
           ) : null}
-          {item.status === 'failed' || item.status === 'cancelled' ? (
+          {item.status === 'failed' ? (
             <Button
               type="button"
               size="sm"

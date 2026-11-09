@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { parseVin } from '@/lib/shared';
+import { parseReportedChassis, parseVin } from '@/lib/shared';
 import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -28,12 +28,13 @@ export function VinForm({ vehicleId, currentVin }: VinFormProps) {
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    const parsed = parseVin(vin);
-    if (!parsed) {
-      setError('O chassi tem 17 caracteres, sem as letras I, O ou Q.');
+    const reported = parseReportedChassis(vin);
+    if (!reported) {
+      setError('Informe o código de chassi com 9 a 16 caracteres ou o VIN completo com 17, sem I, O ou Q.');
       return;
     }
-    if (!parsed.checkDigitValid) {
+    const fullVin = parseVin(reported);
+    if (fullVin && !fullVin.checkDigitValid) {
       setError('Dígito verificador inválido: confira o chassi.');
       return;
     }
@@ -42,7 +43,7 @@ export function VinForm({ vehicleId, currentVin }: VinFormProps) {
       const supabase = createClient();
       const { error: rpcError } = await supabase.rpc('update_vehicle_vin', {
         p_vehicle_id: vehicleId,
-        p_vin: parsed.vin,
+        p_vin: reported,
       });
       if (rpcError) {
         const message = VIN_ERRORS[rpcError.message] ?? rpcError.message;

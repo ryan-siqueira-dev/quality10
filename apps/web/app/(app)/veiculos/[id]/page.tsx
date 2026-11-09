@@ -56,6 +56,8 @@ function sendStatusLabel(value: string | null): string {
       return 'Aguardando envio';
     case 'sent':
       return 'Enviado';
+    case 'cancelled':
+      return 'Cancelado';
     case 'not_needed':
       return 'Envio não necessário';
     case 'failed':
@@ -426,11 +428,7 @@ export default async function VehiclePage({
 
             <Panel
               title="Envio WhatsApp"
-              description={
-                vehicle.photoPath
-                  ? `Status do envio: ${sendStatusLabel(vehicle.whatsappSendStatus)}`
-                  : 'Sem foto individual: este veículo não recebe resposta de pronto.'
-              }
+              description={vehicle.whatsappSendStatus ? `Status do envio: ${sendStatusLabel(vehicle.whatsappSendStatus)}` : undefined}
             >
               <OutboxPanel items={outboxItems} timezone={settings.timezone} />
             </Panel>

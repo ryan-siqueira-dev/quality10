@@ -188,14 +188,15 @@ function parseStatus(value: unknown): VehicleStatus | null {
   return parsed.success ? parsed.data : null;
 }
 
-/** Identificador exibido para o veículo: placa, ou o sufixo do chassi (o que aparece no vidro). */
+/** Placa ou toda a identificação de chassi disponível, sem truncamento. */
 export function vehicleIdentifier(vehicle: {
   plate: string | null;
   vin: string | null;
   vinSuffix: string | null;
 }): string {
   if (vehicle.plate) return formatPlate(vehicle.plate);
-  const suffix = vehicle.vinSuffix ?? vehicle.vin?.slice(-8) ?? null;
+  if (vehicle.vin) return vehicle.vin;
+  const suffix = vehicle.vinSuffix;
   if (suffix) return suffix;
   return 'Sem identificação';
 }

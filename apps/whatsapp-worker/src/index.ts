@@ -32,6 +32,8 @@ import {
 } from './outbox.js';
 import { startSimulator, type SimulatorHandle } from './simulator.js';
 import { decideIngest, extractWaBody, extractWaKind, extractWaQuotedId, makeShouldIgnoreJid } from './wa-message.js';
+import { createBaileysLogger, createReceiveDiagnostics } from './receive-diagnostics.js';
+import { createOfflineDrain } from './offline-drain.js';
 
 type Socket = import('@whiskeysockets/baileys').WASocket;
 type WaMessage = import('@whiskeysockets/baileys').WAMessage;
@@ -55,61 +57,6 @@ class SilentMediaLogger {
   info(): void {}
   warn(): void {}
   error(): void {}
-}
-
-// Falhas de decrypt do Baileys podem vir em dezenas por connect (sessão
-// degradada); emitimos no máximo 5 por minuto para não poluir o log.
-interface BaileysRateLimitedLogger {
-  level: string;
-  child(): BaileysRateLimitedLogger;
-  trace(): void;
-  debug(): void;
-  info(data: unknown): void;
-  warn(data: unknown): void;
-  error(data: unknown): void;
-}
-
-function createDecryptRateLimitedLogger(appLogger: Logger): BaileysRateLimitedLogger {
-  let windowStart = Date.now();
-  let count = 0;
-  const WINDOW_MS = 60_000;
-  const MAX_PER_WINDOW = 5;
-  const allow = (): boolean => {
-    const now = Date.now();
-    if (now - windowStart > WINDOW_MS) {
-      windowStart = now;
-      count = 0;
-    }
-    count += 1;
-    return count <= MAX_PER_WINDOW;
-  };
-  const format = (level: string, data: unknown): Record<string, unknown> => ({
-    level,
-    data: JSON.stringify(data).slice(0, 400),
-  });
-  const isDecryptNoise = (data: unknown): boolean => {
-    const text = typeof data === 'string' ? data : JSON.stringify(data);
-    return /failed to decrypt|decrypt/i.test(text);
-  };
-  return {
-    level: 'info',
-    child(): BaileysRateLimitedLogger {
-      return this;
-    },
-    trace(): void {},
-    debug(): void {},
-    info(data: unknown): void {
-      if (isDecryptNoise(data) && !allow()) return;
-      appLogger.debug('baileys', format('info', data));
-    },
-    warn(data: unknown): void {
-      appLogger.warn('baileys', format('warn', data));
-    },
-    error(data: unknown): void {
-      if (isDecryptNoise(data) && !allow()) return;
-      appLogger.error('baileys', format('error', data));
-    },
-  };
 }
 
 function disconnectStatusCode(error: unknown): number | null {
@@ -176,6 +123,8 @@ function startRealConnection(
   let reconnectTimer: NodeJS.Timeout | null = null;
   let saveCreds: (() => Promise<void>) | null = null;
 
+  const diagnostics = createReceiveDiagnostics(logger, () => allowedGroupJids(target));
+
   async function applyGroupName(groups: GroupCandidate[]): Promise<void> {
     if (config.whatsappTestGroupName) {
       const testResolution = resolveGroupByName(groups, config.whatsappTestGroupName);
@@ -202,6 +151,7 @@ function startRealConnection(
 
   async function handleUpsert(messages: WaMessage[]): Promise<void> {
     for (const message of messages) {
+      let failureStage = 'ingest';
       try {
         if (allowedGroupJids(target).length === 0) continue;
         const chatJid = message.key.remoteJid ?? null;
@@ -209,19 +159,13 @@ function startRealConnection(
         const fromMe = message.key.fromMe === true;
         const decision = decideIngest({ fromMe, chatJid, kind, allowOwnText: config.interpretationEnabled && Boolean(config.geminiApiKey) }, allowedGroupJids(target));
         if (!decision.ingest || chatJid === null) {
-          if (!decision.ingest) {
-            const onTarget = chatJid !== null && allowedGroupJids(target).includes(chatJid);
-            if (decision.reason === 'from_me_text' && onTarget) {
-              logger.info('wa_message_skipped', { reason: decision.reason, chatJid, kind });
-            }
-          }
+          diagnostics.message('skipped', message, { reason: decision.reason });
           continue;
         }
         logger.info('wa_message_received', {
           chatJid,
           kind,
           fromMe,
-          sender: message.pushName ?? null,
           messageId: message.key.id ?? null,
         });
         const ts = message.messageTimestamp
@@ -239,7 +183,9 @@ function startRealConnection(
         }
         let photoBuffer: Buffer | null = null;
         if (kind === 'image' && message.message?.imageMessage) {
+          failureStage = 'media_download';
           photoBuffer = await downloadMessageMedia(message);
+          failureStage = 'ingest';
         }
         const incoming: IncomingMessage = {
           messageKey: messageId
@@ -260,9 +206,10 @@ function startRealConnection(
           mediaPath: null,
           quotedMessageKey,
         };
-        await ingestMessage(db, incoming, { messageId, photoBuffer, deferToInterpretation: config.interpretationEnabled && Boolean(config.geminiApiKey), isolateGroups: Boolean(config.whatsappTestGroupName || config.whatsappTestGroupJid) }, logger);
-      } catch (error) {
-        logger.error('wa_message_failed', { error: errorMessage(error) });
+        const outcome = await ingestMessage(db, incoming, { messageId, photoBuffer, deferToInterpretation: config.interpretationEnabled && Boolean(config.geminiApiKey), isolateGroups: Boolean(config.whatsappTestGroupName || config.whatsappTestGroupJid) }, logger);
+        diagnostics.message('ingested', message, { inserted: outcome.inserted });
+      } catch {
+        diagnostics.message('failed', message, { reason: failureStage });
       }
     }
   }
@@ -291,7 +238,10 @@ function startRealConnection(
       version,
       auth: auth.state,
       printQRInTerminal: false,
-      logger: createDecryptRateLimitedLogger(logger),
+      // O Pronto do outbox já está registrado. Textos enviados pelo celular
+      // continuam chegando como eventos remotos da própria conta.
+      emitOwnEvents: false,
+      logger: createBaileysLogger(logger),
       // Histórico completo desligado (pesado), mas é obrigatório aceitar a
       // sincronização RECENT: é ela que dispara a sincronização de app-state e
       // traz as sender keys dos grupos. Sem isso, em reconexões o socket pula a
@@ -306,12 +256,36 @@ function startRealConnection(
         makeShouldIgnoreJid(allowedGroupJids(target))(jid),
     });
     socket = sock;
+    const offlineDrain = createOfflineDrain(async () => {
+      if (stopped || socket !== sock || !sock.ws.isOpen) throw new Error('socket_not_open');
+      await sock.sendNode({ tag: 'ib', attrs: {}, content: [{ tag: 'offline_batch', attrs: { count: '100' } }] });
+    }, logger);
+    for (const event of ['CB:message', 'CB:notification', 'CB:receipt', 'CB:call']) {
+      sock.ws.on(event, () => offlineDrain.activity());
+    }
+    sock.ws.on('CB:message', (node: unknown) => diagnostics.raw(node));
+    sock.ws.on('CB:ib,,offline_preview', (node: unknown) => {
+      diagnostics.offline('preview', node);
+      offlineDrain.preview();
+    });
+    sock.ws.on('CB:ib,,offline', (node: unknown) => {
+      diagnostics.offline('complete', node);
+      offlineDrain.complete();
+    });
+    logger.info('wa_receive_diagnostics_enabled');
     sock.ev.on('creds.update', () => {
       void saveCreds?.().catch((error: unknown) => {
         logger.error('wa_creds_save_failed', { error: errorMessage(error) });
       });
     });
     sock.ev.on('connection.update', (update) => {
+      if (update.connection === 'close') offlineDrain.stop();
+      if (update.connection || update.receivedPendingNotifications !== undefined) {
+        logger.info('wa_receive_connection', {
+          connection: update.connection ?? null,
+          receivedPendingNotifications: update.receivedPendingNotifications ?? null,
+        });
+      }
       void (async () => {
         if (update.qr) {
           logger.info('wa_qr_received', { length: update.qr.length });
@@ -363,19 +337,10 @@ function startRealConnection(
               .sort((a, b) => (a.subject ?? a.jid).localeCompare(b.subject ?? b.jid));
             await applyGroupName(list);
             if (list.length > 0) {
-              logger.info('wa_groups', { count: list.length });
               const groupsFile = join(config.whatsappAuthDir, 'groups.json');
               mkdirSync(dirname(groupsFile), { recursive: true });
               writeFileSync(groupsFile, JSON.stringify(list, null, 2));
-              process.stdout.write(
-                `\nGrupos desta conta (${list.length}) — use o JID em business_settings.whatsapp_group_jid\nDetalhes também em ${groupsFile}\n`,
-              );
-              for (const group of list) {
-                const desc = group.desc ? ` | ${group.desc.replace(/\s+/g, ' ').slice(0, 90)}` : '';
-                process.stdout.write(
-                  `  ${group.jid}  [${group.members}] ${group.subject ?? '(sem nome)'}${desc}\n`,
-                );
-              }
+              logger.info('wa_groups', { count: list.length, file: groupsFile });
             }
           } catch (error) {
             logger.warn('wa_groups_failed', { error: errorMessage(error) });
@@ -420,6 +385,9 @@ function startRealConnection(
       })();
     });
     sock.ev.on('messages.upsert', (upsert) => {
+      for (const message of upsert.messages) {
+        diagnostics.message('upsert', message, { upsertType: upsert.type });
+      }
       void handleUpsert(upsert.messages);
     });
   }

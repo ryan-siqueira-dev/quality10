@@ -159,3 +159,81 @@ it('não envia o texto ou o histórico na etapa que procura identificação na f
   expect(requests[1]).not.toContain('ABC1D23');
   expect(requests[1]).not.toContain('Lavar amanhã');
 });
+
+describe('identificação e ação na mensagem atual', () => {
+  type Input = import('../src/message-interpretation.js').InterpretationInput;
+  type Result = import('../src/message-interpretation.js').MessageInterpretation;
+  const photo = { mimeType: 'image/jpeg', data: 'Zm90bw==' };
+  const message = { key: 'atual', body: 'Pronto', timestamp: '2026-11-05T12:00:00Z', quotedKey: null };
+  const input: Input = { message, context: [], timezone: 'America/Sao_Paulo' };
+  function proposal(fields: Partial<Result['vehicles'][number]>): Result['vehicles'][number] {
+    return { action: 'upsert', plate: null, vin: null, vinSuffix: null, model: null, color: null,
+      predictedDeliveryAt: null, notes: null, sourceMessageKeys: ['atual'], uncertain: false, ...fields };
+  }
+  async function interpret(input: Input, ...responses: Result[]) {
+    const fetcher: typeof fetch = async () => {
+      const result = responses.shift();
+      if (!result) throw new Error('etapa inesperada');
+      return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(result) }] } }] });
+    };
+    return (await interpretWithGemini({ apiKey: 'test', model: 'test', fetcher }, input)).interpretation;
+  }
+
+  it('conserva modelo, cor, finalidade e incerteza da legenda quando a imagem só identifica o carro', async () => {
+    const result = await interpret({ ...input, message: { ...message, body: 'Lavar o Jaecoo prata para test drive às 12:00' }, image: photo },
+      { vehicles: [proposal({ model: 'Jaecoo', color: 'prata', notes: 'Test drive' })], uncertain: true },
+      { vehicles: [proposal({ vinSuffix: 'VC123456' })], uncertain: false });
+    expect(result).toMatchObject({ vehicles: [{ model: 'Jaecoo', color: 'prata', notes: 'Test drive', vinSuffix: 'VC123456' }], uncertain: true });
+  });
+
+  it('preserva a conclusão para revisão quando a foto apresenta mais de um carro', async () => {
+    const result = await interpret({ ...input, image: photo },
+      { vehicles: [proposal({ action: 'ready' })], uncertain: false },
+      { vehicles: [proposal({ plate: 'ABC1234' }), proposal({ plate: 'EFG1234' })], uncertain: false });
+    expect(result).toMatchObject({ vehicles: [{ action: 'ready', plate: null, uncertain: true }], uncertain: true });
+  });
+
+  it('recusa a placa de outro assunto do histórico para uma conclusão sem citação', async () => {
+    const context = [{ ...message, key: 'anterior', body: 'ABC1234' }];
+    const result = await interpret({ ...input, context }, {
+      vehicles: [proposal({ action: 'ready', plate: 'ABC1234', sourceMessageKeys: ['anterior', 'atual'] })], uncertain: false,
+    });
+    expect(result.vehicles[0]).toMatchObject({ action: 'ready', plate: null, uncertain: true });
+  });
+
+  it('aceita o final de chassi da mensagem citada na conclusão', async () => {
+    const context = [{ ...message, key: 'citação', body: 'chassi: vc123456 — showroom' }];
+    const result = await interpret({ ...input, context, message: { ...message, quotedKey: 'citação' } }, {
+      vehicles: [proposal({ action: 'ready', vinSuffix: 'vc123456', sourceMessageKeys: ['citação', 'atual'] })], uncertain: false,
+    });
+    expect(result.vehicles[0]).toMatchObject({ action: 'ready', vinSuffix: 'VC123456', uncertain: false });
+  });
+
+  it.each([['12:00', '1200'], ['16h30', '16H30'], ['06/11/2026', '2026']])(
+    'busca a identificação na foto quando o suposto chassi vem de %s', async (when, vinSuffix) => {
+      const result = await interpret({ ...input, message: { ...message, body: 'Lavagem showroom ' + when }, image: photo },
+        { vehicles: [proposal({ vinSuffix })], uncertain: false },
+        { vehicles: [proposal({ plate: 'ABC1234' })], uncertain: false });
+      expect(result.vehicles[0]).toMatchObject({ plate: 'ABC1234', vinSuffix: null });
+    });
+
+  it.each([null, '23456'])('trata o chassi curto da legenda como sufixo mesmo se a IA também indicar %s', async (vinSuffix) => {
+    const result = await interpret({ ...input, message: { ...message, body: 'Chassi: VC123456 - lavagem de entrega as 17:00' }, image: photo },
+      { vehicles: [proposal({ vin: 'VC123456', vinSuffix })], uncertain: false });
+    expect(result.vehicles[0]).toMatchObject({ vin: null, vinSuffix: 'VC123456', uncertain: false });
+  });
+
+  it('sinaliza identificações curtas incompatíveis sem escolher uma delas', async () => {
+    const result = await interpret({ ...input, message: { ...message, body: 'Chassi VC123456 ou VC654321' } },
+      { vehicles: [proposal({ vin: 'VC123456', vinSuffix: 'VC654321' })], uncertain: false });
+    expect(result.vehicles[0]).toMatchObject({ vin: 'VC123456', vinSuffix: 'VC654321', uncertain: true });
+  });
+
+  it('mantém para revisão uma conclusão quando a placa da foto diverge da citação', async () => {
+    const context = [{ ...message, key: 'citação', body: 'ABC1234' }];
+    const result = await interpret({ ...input, image: photo, context, message: { ...message, quotedKey: 'citação' } },
+      { vehicles: [proposal({ action: 'ready', plate: 'ABC1234' })], uncertain: false },
+      { vehicles: [proposal({ plate: 'EFG1234' })], uncertain: false });
+    expect(result.vehicles[0]).toMatchObject({ action: 'ready', plate: 'ABC1234', uncertain: true });
+  });
+});

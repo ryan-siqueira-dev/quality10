@@ -3,12 +3,24 @@ import {
   identifiersFromText,
   parseVin,
   parseVinSuffix,
+  parseReportedChassis,
   sharesIdentifier,
   vinCheckDigitValid,
   vinFromReading,
 } from '../src/vin.js';
 
 const VIN_OK = 'LVUGTBHD6VD030171';
+
+describe('chassi informado', () => {
+  it('preserva códigos de 9 a 16 caracteres sem tratá-los como VIN completo', () => {
+    expect(parseReportedChassis(' vd0662334 ')).toBe('VD0662334');
+    expect(parseVin('VD0662334')).toBeNull();
+    expect(parseReportedChassis(VIN_OK)).toBe(VIN_OK);
+    expect(parseReportedChassis('VD665965')).toBeNull();
+    expect(parseReportedChassis('VD066233I')).toBeNull();
+    expect(parseReportedChassis('LVUGTBHD6VD0301711')).toBeNull();
+  });
+});
 
 describe('chassi (VIN)', () => {
   it('aceita chassi com dígito verificador válido (ISO 3779)', () => {
