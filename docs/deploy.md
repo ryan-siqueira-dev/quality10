@@ -5,9 +5,9 @@
 - **Web:** Vercel, projeto `quality10`, root directory `apps/web`.
 - **Banco/Auth/Storage:** projeto Supabase Free na região `us-east-1`; migrations versionadas em
   `supabase/migrations`.
-- **Worker ativo:** processo Node.js no PC, gerenciado pelo serviço de usuário systemd
-  `quality10-worker-local.service`. Ele permanece ativo enquanto o computador está ligado; não há
-  janela de 07:00–19:00 na configuração local atual.
+- **Worker:** contêiner Docker no PC, gerenciado por `compose.worker.yaml`. A política
+  `unless-stopped` reinicia o processo após uma saída e o inicia quando o Docker sobe, desde que
+  o contêiner não tenha sido parado manualmente.
 
 ## Web — Vercel
 
@@ -52,39 +52,46 @@ Não rode `supabase config push`: ele pode substituir as configurações de Auth
 O plano Free pode pausar projetos com pouca atividade e não inclui backups automáticos. Exporte o
 banco e as fotos do Storage para um local independente e teste a restauração.
 
-## Worker local — systemd de usuário
+## Worker local — Docker Compose
 
-Nesta máquina, `quality10-worker-local.service` usa o checkout em
-`/home/ryans/Projects/quality10`, carrega as variáveis de
-`~/.config/quality10/worker.env` e inicia `apps/whatsapp-worker/dist/index.js` por meio de
-`~/.local/share/quality10/worker-schedule.sh`. O script usa `systemd-inhibit` para impedir a
-suspensão enquanto o processo está ativo e reinicia o processo em caso de saída. Esses arquivos
-locais não são os arquivos de implantação versionados no repositório.
+Execute os comandos na raiz do repositório. O Compose monta a sessão do WhatsApp em um diretório
+persistente do host. Em uma instalação nova, crie esse diretório antes de iniciar. Ao migrar uma
+sessão, indique o diretório existente. Mantenha o arquivo de ambiente e o estado da sessão privados.
+Consulte `apps/whatsapp-worker/.env.example` para os nomes das variáveis e `docs/whatsapp.md`
+para as travas de envio.
 
-A configuração observada usa WhatsApp real, envio real habilitado, simulador desativado,
-`OCR_MODE=gemini` e interpretação de mensagens habilitada. A sessão persistente fica no caminho
-configurado por `WHATSAPP_AUTH_DIR`; a porta de saúde está em `127.0.0.1:8789`. Não publique o
-arquivo de ambiente, credenciais ou estado da sessão. Consulte os arquivos `*.env.example` para
-nomes de variáveis e `docs/whatsapp.md` para as travas de envio.
-
-Para inspecionar e atualizar o processo local:
+Neste PC, use o ambiente e a sessão do serviço anterior:
 
 ```bash
-systemctl --user status quality10-worker-local.service
-journalctl --user -u quality10-worker-local.service -f
-curl http://127.0.0.1:8789/health
-npm run build:shared
-npm run build --workspace=apps/whatsapp-worker
-systemctl --user restart quality10-worker-local.service
+export QUALITY10_WORKER_ENV_FILE="$HOME/.config/quality10/worker.env"
+export QUALITY10_WORKER_AUTH_DIR="$(sed -n 's/^WHATSAPP_AUTH_DIR=//p' "$QUALITY10_WORKER_ENV_FILE")"
+export QUALITY10_WORKER_UID="$(id -u)"
+export QUALITY10_WORKER_GID="$(id -g)"
+
+docker compose -f compose.worker.yaml build
+# Somente na migração do serviço antigo, antes de iniciar o contêiner:
+systemctl --user disable --now quality10-worker-local.service
+docker compose -f compose.worker.yaml up -d
+docker compose -f compose.worker.yaml ps
+docker compose -f compose.worker.yaml logs -f worker
 ```
 
-Reiniciar causa uma breve desconexão e reconexão do WhatsApp. Como o serviço executa a saída
-compilada do checkout e usa o banco configurado em seu ambiente, alterações nessa cópia e
-migrations no projeto vinculado podem afetar a operação real. Verifique a branch, o destino do
-banco e a compatibilidade antes de aplicar; confirme a reconexão e os logs após reiniciar.
+Para atualizar a imagem e verificar a saúde:
 
-Os arquivos em `apps/whatsapp-worker/deploy/` descrevem uma configuração antiga para uma VM OCI
-com serviço de sistema e horários comerciais; não representam o serviço local ativo.
+```bash
+docker compose -f compose.worker.yaml up -d --build
+curl http://127.0.0.1:8789/health
+```
+
+O endpoint de saúde fica disponível apenas em loopback no host. Em modo real, confira também
+o evento `wa_connected` nos logs. O contêiner usa rede própria, então URLs de Supabase ou OCR
+em `127.0.0.1` apontam para ele. Para simular a ingestão pelo host, use o worker de desenvolvimento
+descrito no README. O Docker acompanha as configurações de suspensão do PC.
+
+Para voltar ao serviço anterior neste PC, execute `docker compose -f compose.worker.yaml stop worker`
+antes de `systemctl --user enable --now quality10-worker-local.service`. A sessão permanece no
+diretório do host. Os arquivos systemd versionados em `apps/whatsapp-worker/deploy/` são exemplos
+antigos para uma VM OCI.
 
 ## Validação
 

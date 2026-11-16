@@ -1,0 +1,32 @@
+name: quality10-worker
+
+services:
+  worker:
+    image: quality10-worker:local
+    build:
+      context: .
+      dockerfile: apps/whatsapp-worker/deploy/Dockerfile
+    env_file:
+      - "${QUALITY10_WORKER_ENV_FILE:-./apps/whatsapp-worker/.env}"
+    environment:
+      WHATSAPP_AUTH_DIR: /var/lib/quality10/whatsapp
+      HEALTH_HOST: 0.0.0.0
+      HEALTH_PORT: "8789"
+      TZ: America/Sao_Paulo
+    user: "${QUALITY10_WORKER_UID:-1000}:${QUALITY10_WORKER_GID:-1000}"
+    volumes:
+      - type: bind
+        source: "${QUALITY10_WORKER_AUTH_DIR:?Informe o diretório da sessão do WhatsApp}"
+        target: /var/lib/quality10/whatsapp
+        bind:
+          create_host_path: false
+    ports:
+      - "127.0.0.1:${QUALITY10_WORKER_HEALTH_PORT:-8789}:8789"
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 45s
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8789/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s

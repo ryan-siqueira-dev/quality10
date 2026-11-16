@@ -11,6 +11,7 @@ import { VehicleAutoRefresh } from '@/components/vehicle-auto-refresh';
 import { OmodaLogo } from '@/components/omoda-logo';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { VehiclePhoto } from './vehicle-photo';
 
 export const metadata: Metadata = {
   title: 'Visualização — Quality 10',
@@ -45,20 +46,6 @@ export default async function PublicViewerPage() {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('list_public_vehicles');
   const vehicles = Array.isArray(data) ? (data as PublicVehicleRow[]) : [];
-
-  const photoPaths = vehicles
-    .map((vehicle) => vehicle.photo_path)
-    .filter((path): path is string => typeof path === 'string' && path.length > 0);
-  const signedUrls = new Map<string, string>();
-  if (photoPaths.length > 0) {
-    const { data: signed } = await supabase.storage
-      .from('vehicle-photos')
-      .createSignedUrls(photoPaths, 3600);
-    photoPaths.forEach((path, index) => {
-      const url = signed?.[index]?.signedUrl;
-      if (url) signedUrls.set(path, url);
-    });
-  }
 
   return (
     <div className="min-h-svh bg-background">
@@ -110,7 +97,6 @@ export default async function PublicViewerPage() {
           <ul aria-label="Veículos" className="flex flex-col gap-3">
             {vehicles.map((vehicle) => {
               const isReady = vehicle.status === 'ready';
-              const photoUrl = vehicle.photo_path ? signedUrls.get(vehicle.photo_path) : undefined;
               const relevantTime = isReady
                 ? safeDate(vehicle.completed_at)
                 : safeDate(vehicle.predicted_delivery_at);
@@ -121,21 +107,9 @@ export default async function PublicViewerPage() {
                   className="rounded-md border border-border bg-card px-4 py-3 shadow-[var(--shadow-resting)]"
                 >
                   <div className="flex flex-wrap items-center gap-3">
-                    {photoUrl ? (
-                      <img
-                        src={photoUrl}
-                        alt={
-                          vehicle.plate
-                            ? `Foto do veículo ${formatPlate(vehicle.plate)}`
-                            : 'Foto do veículo'
-                        }
-                        className="size-10 shrink-0 rounded-md border border-border object-cover"
-                      />
-                    ) : (
-                      <div className="flex size-10 shrink-0 items-center justify-center rounded-md border border-border bg-canvas-subtle">
-                        <CarFrontIcon className="size-5 text-fg-subtle" aria-hidden />
-                      </div>
-                    )}
+                    <div className="flex size-10 shrink-0 items-center justify-center rounded-md border border-border bg-canvas-subtle">
+                      <CarFrontIcon className="size-5 text-fg-subtle" aria-hidden />
+                    </div>
                     <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
                       <h2 className="text-sm font-semibold text-fg-default">
                         {vehicle.plate
@@ -163,6 +137,13 @@ export default async function PublicViewerPage() {
                       <dd className="mt-0.5 text-fg-default">{formatDateTime(relevantTime)}</dd>
                     </div>
                   </dl>
+                  {vehicle.photo_path && (
+                    <VehiclePhoto
+                      key={vehicle.photo_path}
+                      path={vehicle.photo_path}
+                      alt={vehicle.plate ? `Foto do veículo ${formatPlate(vehicle.plate)}` : 'Foto do veículo'}
+                    />
+                  )}
                 </li>
               );
             })}

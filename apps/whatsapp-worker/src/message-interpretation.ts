@@ -48,10 +48,13 @@ interface ContextMessage {
   senderName?: string | null;
   senderId?: string | null;
 }
+type InterpretationImage = { mimeType: string; data: string };
+
 export interface InterpretationInput {
   message: ContextMessage;
   context: ContextMessage[];
-  image?: { mimeType: string; data: string };
+  image?: InterpretationImage;
+  loadImage?: () => Promise<InterpretationImage>;
   timezone: string;
 }
 
@@ -200,8 +203,10 @@ export async function interpretWithGemini(
   const quote = input.context.find((item) => item.key === input.message.quotedKey);
   const quotedTokens = identifierTokens(quote?.body);
   const grounded = textResult.interpretation.vehicles.map((vehicle) => groundTextIdentifiers(vehicle, currentTokens, quotedTokens));
-  if (!input.image || (grounded.length > 0 && grounded.every(Boolean))) return textResult;
-  const imageResult = await interpretOnce(options, { ...input, message: { ...input.message, body: null, quotedKey: null }, context: [] });
+  if (grounded.length > 0 && grounded.every(Boolean)) return textResult;
+  const image = input.image ?? await input.loadImage?.();
+  if (!image) return textResult;
+  const imageResult = await interpretOnce(options, { ...input, image, message: { ...input.message, body: null, quotedKey: null }, context: [] });
   const textVehicles = textResult.interpretation.vehicles;
   const imageVehicles = imageResult.interpretation.vehicles;
   imageResult.interpretation.uncertain ||= textResult.interpretation.uncertain;

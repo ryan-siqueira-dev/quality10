@@ -67,10 +67,10 @@ npm-workspaces monorepo (pt-BR domain: car wash management). `README.md` covers 
   entries. Do not assume VIN or suffix uniquely identifies an entry. The VIN correction RPC has its
   own duplicate check; manual creation from the panel is disabled.
 - Deploys: web on Vercel (root `apps/web`, builds `packages/shared` first), DB on Supabase, and
-  the active worker on this PC as systemd user service `quality10-worker-local.service`, running
-  continuously while the PC is on. It uses this checkout and built `apps/whatsapp-worker/dist`;
-  rebuilding and restarting changes the live worker. The checked-in OCI units are legacy examples.
-  See `docs/deploy.md`; do not `supabase config push` — it can overwrite production Auth settings.
+  the worker on this PC via `compose.worker.yaml`. The worker image builds `packages/shared`
+  first and mounts the existing WhatsApp session from the host. Rebuilding and recreating the
+  container changes the live worker. The checked-in OCI units are legacy examples. See
+  `docs/deploy.md`; do not `supabase config push` — it can overwrite production Auth settings.
 
 ## Conventions
 

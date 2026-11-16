@@ -29,7 +29,8 @@ export async function interpretOperationalMessage(input: InterpretationInput, in
   }
 
   const isCompletion = completion.test(body);
-  if (isCompletion && (!input.image || quote)) {
+  const hasImage = Boolean(input.image || input.loadImage);
+  if (isCompletion && (!hasImage || quote)) {
     // SQL resolves a direct quote in its own group. An unidentified confirmation goes to review.
     return { uncertain: false, vehicles: [emptyProposal('ready', sources)] };
   }
@@ -46,7 +47,7 @@ export async function interpretOperationalMessage(input: InterpretationInput, in
       vin: vehicle.vin, vinSuffix: vehicle.vinSuffix, uncertain: vehicle.uncertain,
     }] };
   }
-  if (input.image && clockCaption.test(body) && result.vehicles.length === 1 && result.vehicles[0]?.action === 'upsert') {
+  if (hasImage && clockCaption.test(body) && result.vehicles.length === 1 && result.vehicles[0]?.action === 'upsert') {
     const delivery = extractDeliveryTime(body, new Date(input.message.timestamp), { tz: input.timezone });
     if (delivery) return { ...result, vehicles: [{ ...result.vehicles[0], predictedDeliveryAt: delivery.toISOString() }] };
   }

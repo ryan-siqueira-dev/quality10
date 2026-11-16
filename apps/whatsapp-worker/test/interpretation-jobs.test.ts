@@ -22,7 +22,7 @@ describe('processamento de interpretação', () => {
 
 import { mapInterpretationMessage } from '../src/interpretation-repository.js';
 it('preserva o remetente ao montar o contexto da mensagem', () => {
-  expect(mapInterpretationMessage({ message_key: 'm1', chat_jid: 'g@g.us', message_ts: '2026-11-04T12:00:00Z', body: 'Olá', quoted_message_key: null, media_path: null, kind: 'text', sender_name: 'Pessoa', sender_id: 'id' })).toMatchObject({ senderName: 'Pessoa', senderId: 'id' });
+  expect(mapInterpretationMessage({ message_key: 'm1', message_ts: '2026-11-04T12:00:00Z', body: 'Olá', quoted_message_key: null, sender_name: 'Pessoa', sender_id: 'id' })).toMatchObject({ senderName: 'Pessoa', senderId: 'id' });
 });
 
 it('processa uma tarefa de cada grupo sem deixar o segundo esperando o primeiro esvaziar', async () => {
@@ -77,7 +77,10 @@ describe('mensagens operacionais do grupo', () => {
 
   it.each(['Teste drive feito', 'Teste drive pronto'])('trata a legenda “%s” como conclusão do veículo da foto', async (body) => {
     const message = { ...input.message, body };
-    const { result } = await runGroupMessage({ ...input, message, image: photo }, [operation('upsert', { plate: 'ABC1234' })]);
+    const loadImage = vi.fn(async () => photo);
+    const { result, interpret } = await runGroupMessage({ ...input, message, loadImage }, [operation('upsert', { plate: 'ABC1234' })]);
+    expect(interpret).toHaveBeenCalledOnce();
+    expect(loadImage).not.toHaveBeenCalled();
     expect(result.vehicles).toEqual([operation('ready', { plate: 'ABC1234' })]);
   });
 
