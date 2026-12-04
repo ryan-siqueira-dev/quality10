@@ -5,8 +5,7 @@
 1. **Aplicação web** (`apps/web`) — Next.js 16 App Router, TypeScript e Tailwind 4.
    Usa Supabase Auth com cookies via `@supabase/ssr`, consulta dados sob RLS e chama RPCs para
    operações controladas. `proxy.ts` e `lib/access.ts` participam do controle de acesso.
-   Inclui fila, revisão, relatórios, configurações
-   e visualização pública de veículos.
+   Inclui fila, revisão, relatórios e configurações.
 2. **Domínio compartilhado** (`packages/shared`) — funções de placa, chassi, associação,
    datas e relatórios; também contém o motor de OCR. `.` é a entrada segura para browser;
    `./node` inclui módulos Node/nativos e `./ocr` expõe o motor. A web não deve importar os

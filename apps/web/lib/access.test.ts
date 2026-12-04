@@ -2,16 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { anonymousRedirectPath, isPublicPath, isRestrictedPath } from '@/lib/access';
 
 describe('anonymous route access', () => {
-  it('routes the home page to the public read-only viewer', () => {
-    expect(anonymousRedirectPath('/')).toBe('/visualizacao');
-  });
-
-  it.each(['/login', '/visualizacao', '/visualizacao/'])('%s is public', (pathname) => {
+  it.each(['/login', '/login/'])('%s is public', (pathname) => {
     expect(isPublicPath(pathname)).toBe(true);
     expect(anonymousRedirectPath(pathname)).toBeNull();
   });
 
   it.each([
+    '/',
+    '/visualizacao',
+    '/visualizacao/',
     '/relatorios',
     '/configuracoes',
     '/api/export/csv',

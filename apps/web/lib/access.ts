@@ -1,4 +1,4 @@
-const PUBLIC_PATHS = new Set(['/login', '/visualizacao']);
+const PUBLIC_PATHS = new Set(['/login']);
 
 function normalizePathname(pathname: string): string {
   if (pathname.length <= 1) return pathname;
@@ -17,7 +17,5 @@ export function isRestrictedPath(pathname: string): boolean {
 }
 
 export function anonymousRedirectPath(pathname: string): string | null {
-  const normalizedPath = normalizePathname(pathname);
-  if (normalizedPath === '/') return '/visualizacao';
-  return isPublicPath(normalizedPath) ? null : '/login';
+  return isPublicPath(pathname) ? null : '/login';
 }

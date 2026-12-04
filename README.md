@@ -120,7 +120,6 @@ Nunca commite valores reais. `.env` está no `.gitignore`.
 - [docs/architecture.md](docs/architecture.md) — módulos, contratos e decisões
 - [docs/deploy.md](docs/deploy.md) — Vercel, Supabase e operação do worker
 - [docs/whatsapp.md](docs/whatsapp.md) — modo simulação, ativação real, limites do Baileys
-- [docs/public-viewer.md](docs/public-viewer.md) — visualização pública
 - [docs/ocr.md](docs/ocr.md) — pipeline de placas e como trocar o motor
 - [docs/reports.md](docs/reports.md) — fórmulas dos indicadores
 - [docs/security.md](docs/security.md) — papéis, RLS e primeiro administrador

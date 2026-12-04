@@ -44,10 +44,7 @@ demais usuários pelo Dashboard e atribua papéis adequados.
   Isso não garante remoção de informação sensível de texto livre; proteja os logs.
 - Sessão do WhatsApp (`WHATSAPP_AUTH_DIR`) contém credenciais — trate como segredo e mantenha-o em diretório
   persistente e com acesso restrito no computador que executa o worker.
-- Storage privado: fotos e arquivos exigem sessão (URLs assinadas temporárias). Exceção: a política
-  anônima permite acesso às fotos de veículos recebidos no dia atual em
-  `America/Sao_Paulo`; a página pública gera URLs assinadas de uma hora. A política de fotos não
-  herda o limite de 100 resultados do RPC público.
+- Storage privado: usuários autenticados acessam fotos e arquivos por URLs assinadas temporárias.
 
 ## Entradas e mídia
 
@@ -68,9 +65,7 @@ demais usuários pelo Dashboard e atribua papéis adequados.
   worker com a chave secreta; mudanças da web passam por RPCs ou políticas restritas de admin.
 - `supabase test db` verifica as permissões de gravação, a proteção contra autopromoção a admin e a
   RPC de edição limitada dos detalhes do veículo.
-- Bucket de Storage privado: leitura autenticada e, para a visualização pública, leitura anônima
-  restrita por RLS (`is_public_vehicle_photo`) às fotos dos veículos recebidos no dia atual. O
-  worker grava fotos como `service_role`. A criação manual de veículos e o envio manual de fotos
+- A leitura do bucket de fotos exige autenticação. O worker grava fotos como `service_role`. A criação manual de veículos e o envio manual de fotos
   pelo painel foram desativados; registros existentes continuam preservados.
 - A configuração da web adiciona headers como `X-Frame-Options`, `nosniff`, `Referrer-Policy` e
   diretivas CSP de enquadramento, base e formulário. Existe um helper `isSameOrigin`, mas o código
